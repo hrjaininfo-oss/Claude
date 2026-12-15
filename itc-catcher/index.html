@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ITC Catcher</title>
+<meta name="claude:search" content="An arcade catching game about Indian GST input tax credit. Invoice slips fall onto a red cloth ledger; the player slides an open account book to catch eligible credits and lets blocked credits under Section 17(5) fall past. Twelve months of a financial year get faster, and every mistake explains the rule. Similar to classic falling-object catch games, themed on accounting and tax.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#a3132b,#4a0812);--paper:light-dark(#fbf3df,#2a2118);--line:light-dark(#d9c9a3,#4a3c2c);--ink:light-dark(#1b1410,#f6ead0);--on:#fff6e3;--gold:#ffb81c;--ok:#1f7a4a;--bad:#c8102e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--on);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1000px;margin:0 auto;padding:18px 16px 32px}
+h1{font:800 clamp(32px,6vw,52px)/1.05 "Baloo 2",system-ui,sans-serif;margin:0}
+header p{margin:6px 0 14px;max-width:62ch;opacity:.92}
+.hud{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;background:#0003;border-radius:12px 12px 0 0;padding:10px 14px;font-weight:600}
+.hud b{color:var(--gold);font-size:20px;font-family:"Baloo 2",sans-serif}
+.hud .sp{flex:1}
+.hud button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:2px solid var(--gold);background:transparent;color:var(--on);cursor:pointer}
+.stage{position:relative;border:6px solid var(--gold);border-top:0;border-radius:0 0 14px 14px;overflow:hidden;background:var(--paper)}
+canvas{display:block;width:100%;height:min(68vh,620px);touch-action:none;cursor:none}
+.ov{position:absolute;inset:0;display:grid;place-items:center;padding:16px;background:color-mix(in srgb,var(--paper) 88%,transparent);color:var(--ink);overflow:auto}
+.ov[hidden]{display:none}
+.card{max-width:540px;text-align:center}
+.card h2{font:800 clamp(28px,5vw,42px)/1.05 "Baloo 2",sans-serif;margin:0 0 8px;color:var(--bad)}
+.card p{margin:6px 0}
+.go{font:700 18px Inter,sans-serif;min-height:52px;padding:0 28px;margin-top:14px;border:0;border-radius:12px;background:var(--bad);color:#fff;cursor:pointer}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+.log{text-align:left;margin:12px 0 0;padding:0;list-style:none;font-size:14px;max-height:34vh;overflow:auto}
+.log li{border-top:1px solid var(--line);padding:7px 0}
+.log strong{color:var(--bad)}
+.toast{position:absolute;left:50%;top:12px;transform:translateX(-50%);width:min(92%,520px);background:var(--ink);color:var(--paper);padding:10px 14px;border-radius:10px;font-size:14px;border-left:6px solid var(--bad);opacity:0;transition:opacity .25s;pointer-events:none}
+.toast.on{opacity:1}
+.toast.good{border-left-color:var(--ok)}
+.legend{display:flex;flex-wrap:wrap;gap:10px 22px;margin-top:16px;font-size:15px}
+.legend span::before{content:"";display:inline-block;width:14px;height:14px;border-radius:3px;margin-right:7px;vertical-align:-2px;background:var(--c)}
+footer{margin-top:16px;font-size:13px;opacity:.85;max-width:70ch}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>ITC Catcher</h1>
+<p>Slide your bahi-khata to catch invoices with eligible input tax credit. Let blocked credits under Section 17(5) of the CGST Act fall past. Close all twelve months of the year without three notices.</p>
+</header>
+<div class="hud">
+<span>Month <b id="mon">Apr</b></span>
+<span>Score <b id="sc">0</b></span>
+<span>ITC claimed <b id="itc">₹0</b></span>
+<span>Notices <b id="lv">0 / 3</b></span>
+<span class="sp"></span>
+<span>Best <b id="best">0</b></span>
+<button id="pz" type="button">Pause</button>
+</div>
+<div class="stage">
+<canvas id="cv" aria-label="Game field: falling invoices and your ledger"></canvas>
+<div class="toast" id="toast" role="status"></div>
+<div class="ov" id="ov">
+<div class="card" id="ovc">
+<h2>Financial year opens</h2>
+<p>Move with the mouse, your finger, or the arrow keys. Space pauses.</p>
+<p><strong>Catch</strong> eligible credits: raw material, rent, audit fees, machinery.<br><strong>Dodge</strong> blocked ones: club fees, staff picnics, cars for personal use, stolen goods.</p>
+<p>Catching a blocked credit earns a notice. Missing an eligible one lets credit lapse.</p>
+<button class="go" id="start" type="button">Start April</button>
+</div>
+</div>
+</div>
+<div class="legend">
+<span style="--c:#1f7a4a">Green points: credit allowed</span>
+<span style="--c:#c8102e">Red notice: blocked credit caught</span>
+<span style="--c:#ffb81c">Gold slip: GSTR-2B matched, double points</span>
+</div>
+<footer>A game for practice, not advice. Each item is simplified to its usual treatment; real eligibility depends on facts such as business use, the exceptions in Section 17(5) and the conditions in Section 16.</footer>
+</main>
+<script>
+{
+const ITEMS=[
+['Raw material purchase',1,'Inputs used in making taxable supplies: eligible under Section 16.'],
+['Office rent',1,'Rent for business premises is an input service used in business.'],
+['Statutory audit fees',1,'Professional services for the business carry eligible credit.'],
+['New CNC machine',1,'Capital goods used in business: eligible (Section 16).'],
+['Packing material',1,'Packing used for outward supplies is an eligible input.'],
+['Freight inward (GTA, FCM)',1,'GTA service under forward charge used in business: eligible.'],
+['Office laptops',1,'Capital goods used for business: eligible.'],
+['Advertising campaign',1,'Advertising for the business is an eligible input service.'],
+['Factory electricity repairs',1,'Repair and maintenance services for business use: eligible.'],
+['Software subscription',1,'Business software services carry eligible credit.'],
+['Plant machinery foundation',1,'Plant and machinery is carved out of the works-contract block in 17(5)(c).'],
+['Truck for goods transport',1,'Vehicles for transporting goods are outside the motor-vehicle block.'],
+['Staff lunch catering',0,'Section 17(5)(b)(i): food and beverages are blocked, unless provision is obligatory under a law.'],
+['Club membership',0,'Section 17(5)(b)(ii): membership of a club, health or fitness centre is blocked.'],
+['5-seater car for director',0,'Section 17(5)(a): motor vehicles of up to 13 seats are blocked, except for specified uses.'],
+['Goods lost in theft',0,'Section 17(5)(h): goods lost, stolen or destroyed are blocked.'],
+['Diwali gifts to clients',0,'Section 17(5)(h): goods disposed of by way of gift are blocked.'],
+['Staff holiday trip',0,'Section 17(5)(b)(iii): travel benefits to employees on vacation are blocked.'],
+['Office building construction',0,'Section 17(5)(d): goods and services for constructing immovable property on own account are blocked.'],
+['Beauty treatment',0,'Section 17(5)(b)(i): beauty treatment and cosmetic surgery are blocked, with narrow exceptions.'],
+['Bill of composition dealer',0,'A composition dealer cannot charge GST, so there is no tax on the invoice to claim (Section 10).'],
+['Director\'s personal phone',0,'Section 17(5)(g): goods or services used for personal consumption are blocked.'],
+['Staff health insurance',0,'Section 17(5)(b)(i): health insurance is blocked unless it is obligatory for the employer under a law.'],
+['Free samples distributed',0,'Section 17(5)(h): goods given as free samples are blocked.']
+];
+const MON=['Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec','Jan','Feb','Mar'];
+const MONLEN=22; // seconds per month
+const $=id=>document.getElementById(id);
+const cv=$('cv'),cx=cv.getContext('2d');
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let W=0,H=0,dpr=1,st,run=false,paused=false,last=0,best=0,toastT;
+try{best=+localStorage.getItem('itc-best')||0}catch(e){}
+$('best').textContent=best;
+const probe=document.createElement('i');probe.style.display='none';document.body.append(probe);
+function css(v){probe.style.color='var('+v+')';return getComputedStyle(probe).color}
+function size(){const r=cv.getBoundingClientRect();dpr=devicePixelRatio||1;W=r.width;H=r.height;cv.width=W*dpr;cv.height=H*dpr;cx.setTransform(dpr,0,0,dpr,0,0);if(st)st.x=Math.min(Math.max(st.x,st.tw/2),W-st.tw/2);if(!run)draw()}
+const ro=new ResizeObserver(size);ro.observe(cv);
+function fresh(){const tw=Math.max(110,Math.min(170,W*.24));return{x:W/2,tw,t:0,spawn:0,score:0,itc:0,lives:0,combo:0,items:[],fx:[],log:[],lapsed:0,keys:{}}}
+function fmt(n){return '₹'+Math.round(n).toLocaleString('en-IN')}
+function month(){return Math.min(11,Math.floor(st.t/MONLEN))}
+function hud(){$('mon').textContent=MON[month()];$('sc').textContent=st.score.toLocaleString('en-IN');$('itc').textContent=fmt(st.itc);$('lv').textContent=st.lives+' / 3'}
+function toast(msg,good){const t=$('toast');t.textContent=msg;t.className='toast on'+(good?' good':'');clearTimeout(toastT);toastT=setTimeout(()=>t.className='toast',good?1600:3200)}
+function wrap(txt,max){const w=txt.split(' ');const out=[];let l='';for(const x of w){const tryL=l?l+' '+x:x;if(cx.measureText(tryL).width>max&&l){out.push(l);l=x}else l=tryL}out.push(l);return out.slice(0,4)}
+function spawn(){
+  const m=month();
+  const [name,ok,why]=ITEMS[Math.floor(Math.random()*ITEMS.length)];
+  const cw=Math.max(118,Math.min(172,W*.3));
+  cx.font='600 14px Inter,sans-serif';
+  const lines=wrap(name,cw-20);
+  const ch=26+lines.length*17;
+  const gold=ok&&Math.random()<.12;
+  st.items.push({name,ok,why,lines,cw,ch,gold,x:cw/2+6+Math.random()*(W-cw-12),y:-ch,v:(70+m*11)*(.85+Math.random()*.3),amt:(5+Math.random()*95)*1000*(gold?2:1),rot:(Math.random()-.5)*.12});
+}
+function step(dt){
+  st.t+=dt;
+  if(st.t>=MONLEN*12){end(true);return}
+  const m=month();
+  st.spawn-=dt;
+  if(st.spawn<=0){spawn();st.spawn=Math.max(.55,1.6-m*.09)*(.8+Math.random()*.4)}
+  const k=st.keys,sp=W*1.1;
+  if(k.ArrowLeft||k.a)st.x-=sp*dt;
+  if(k.ArrowRight||k.d)st.x+=sp*dt;
+  st.x=Math.min(Math.max(st.x,st.tw/2),W-st.tw/2);
+  const top=H-46;
+  for(const it of st.items){
+    it.y+=it.v*dt;
+    if(!it.done&&it.y+it.ch/2>=top&&it.y-it.ch/2<top+20&&Math.abs(it.x-st.x)<(st.tw+it.cw)/2-14){
+      it.done=1;
+      if(it.ok){
+        st.combo++;const pts=Math.round((100+m*20)*(it.gold?2:1)*(1+Math.min(st.combo,10)*.1));
+        st.score+=pts;st.itc+=it.amt;
+        st.fx.push({x:it.x,y:top-20,txt:'+'+pts,c:'#1f7a4a',a:1});
+        if(it.gold)toast('GSTR-2B matched: double credit on '+it.name.toLowerCase()+'.',1);
+      }else{
+        st.lives++;st.combo=0;st.itc=Math.max(0,st.itc-it.amt);
+        st.log.push({name:it.name,why:it.why,m:MON[m]});
+        st.fx.push({x:it.x,y:top-20,txt:'Notice!',c:'#c8102e',a:1});
+        toast(it.name+'. '+it.why);
+        st.shake=reduce?0:.3;
+        if(st.lives>=3){end(false);return}
+      }
+    }
+    if(!it.done&&it.y-it.ch/2>H){
+      it.done=1;
+      if(it.ok){st.combo=0;st.lapsed+=it.amt;st.fx.push({x:it.x,y:H-70,txt:'Credit lapsed',c:'#8a6d3b',a:1})}
+      else{st.score+=25;st.fx.push({x:it.x,y:H-70,txt:'+25 dodged',c:'#1f7a4a',a:1})}
+    }
+  }
+  st.items=st.items.filter(i=>!i.done);
+  for(const f of st.fx){f.y-=40*dt;f.a-=dt*.9}
+  st.fx=st.fx.filter(f=>f.a>0);
+  if(st.shake)st.shake=Math.max(0,st.shake-dt);
+  hud();
+}
+function rr(x,y,w,h,r){cx.beginPath();cx.roundRect(x,y,w,h,r)}
+function draw(){
+  const paper=css('--paper'),line=css('--line'),ink=css('--ink');
+  cx.save();
+  if(st&&st.shake){cx.translate((Math.random()-.5)*10*st.shake/.3,0)}
+  cx.fillStyle=paper;cx.fillRect(-10,0,W+20,H);
+  // ledger rules
+  cx.strokeStyle=line;cx.lineWidth=1;
+  for(let y=34;y<H;y+=28){cx.beginPath();cx.moveTo(0,y);cx.lineTo(W,y);cx.stroke()}
+  cx.strokeStyle='#c8102e55';cx.lineWidth=2;
+  for(const x of [W*.12,W*.88]){cx.beginPath();cx.moveTo(x,0);cx.lineTo(x,H);cx.stroke()}
+  // month progress along the top
+  if(st){
+    const p=Math.min(1,st.t/(MONLEN*12));
+    cx.fillStyle='#ffb81c';cx.fillRect(0,0,W*p,6);
+    cx.fillStyle=ink;cx.globalAlpha=.35;cx.font='800 '+Math.min(120,W*.2)+'px "Baloo 2",sans-serif';cx.textAlign='center';
+    cx.globalAlpha=.07;cx.fillText(MON[month()],W/2,H*.48);cx.globalAlpha=1;
+  }
+  // slips
+  if(st)for(const it of st.items){
+    cx.save();cx.translate(it.x,it.y);cx.rotate(it.rot);
+    cx.shadowColor='#0004';cx.shadowBlur=8;cx.shadowOffsetY=3;
+    cx.fillStyle=it.gold?'#ffd66b':'#fffdf6';rr(-it.cw/2,-it.ch/2,it.cw,it.ch,6);cx.fill();
+    cx.shadowColor='transparent';
+    cx.strokeStyle=it.gold?'#c98a00':'#b9a77e';cx.lineWidth=1.5;cx.stroke();
+    // perforated top
+    cx.fillStyle='#c8102e';cx.fillRect(-it.cw/2+8,-it.ch/2+7,30,4);
+    cx.fillStyle='#8a7a5a';cx.font='600 10px Inter,sans-serif';cx.textAlign='right';
+    cx.fillText(fmt(it.amt).replace('₹','₹ '),it.cw/2-8,-it.ch/2+13);
+    cx.fillStyle='#1b1410';cx.font='600 14px Inter,sans-serif';cx.textAlign='center';
+    it.lines.forEach((l,i)=>cx.fillText(l,0,-it.ch/2+33+i*17));
+    cx.restore();
+  }
+  // ledger book (player)
+  if(st){
+    const top=H-46,x=st.x,w=st.tw;
+    cx.fillStyle='#7a0d1f';rr(x-w/2-4,top+4,w+8,36,8);cx.fill();
+    cx.fillStyle='#fbf3df';rr(x-w/2,top,w/2-2,30,[6,2,2,6]);cx.fill();rr(x+2,top,w/2-2,30,[2,6,6,2]);cx.fill();
+    cx.strokeStyle='#d9c9a3';cx.lineWidth=1;
+    for(let i=1;i<4;i++){const y=top+i*7.5;cx.beginPath();cx.moveTo(x-w/2+8,y);cx.lineTo(x-6,y);cx.moveTo(x+6,y);cx.lineTo(x+w/2-8,y);cx.stroke()}
+    cx.strokeStyle='#ffb81c';cx.lineWidth=3;cx.beginPath();cx.moveTo(x,top-2);cx.lineTo(x,top+40);cx.stroke();
+    cx.fillStyle='#ffb81c';cx.font='800 12px Inter,sans-serif';cx.textAlign='center';cx.fillText('ITC',x,top+52>H?H-2:top+52);
+    if(st.combo>2){cx.fillStyle='#1f7a4a';cx.font='700 13px Inter,sans-serif';cx.fillText('Streak ×'+st.combo,x,top-10)}
+    for(const f of st.fx){cx.globalAlpha=Math.max(0,f.a);cx.fillStyle=f.c;cx.font='800 18px "Baloo 2",sans-serif';cx.fillText(f.txt,f.x,f.y)}
+    cx.globalAlpha=1;
+  }
+  cx.restore();
+}
+function loop(ts){
+  if(!run)return;
+  const dt=Math.min(.05,(ts-last)/1000||0);last=ts;
+  if(!paused)step(dt);
+  if(run)draw();
+  requestAnimationFrame(loop);
+}
+function start(){
+  size();st=fresh();run=true;paused=false;$('ov').hidden=true;$('pz').textContent='Pause';hud();
+  last=performance.now();requestAnimationFrame(loop);cv.focus();
+}
+function esc(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function end(won){
+  run=false;draw();
+  if(st.score>best){best=st.score;try{localStorage.setItem('itc-best',best)}catch(e){}$('best').textContent=best}
+  const log=st.log.map(l=>`<li><strong>${esc(l.m)}: ${esc(l.name)}</strong><br>${esc(l.why)}</li>`).join('');
+  $('ovc').innerHTML=`<h2>${won?'Year closed, books balanced':'Three notices: assessment opened'}</h2>
+  <p>${won?'You reached the end of March.':'You reached '+MON[month()]+'.'} Score <strong>${st.score.toLocaleString('en-IN')}</strong>. ITC claimed <strong>${fmt(st.itc)}</strong>. Credit lapsed <strong>${fmt(st.lapsed)}</strong>.</p>
+  ${log?'<p>Where the blocked credits came from:</p><ul class="log">'+log+'</ul>':'<p>No blocked credit caught all year.</p>'}
+  <button class="go" id="again" type="button">Open a new year</button>`;
+  $('ov').hidden=false;$('again').onclick=start;$('again').focus();
+}
+function pause(){
+  if(!run)return;paused=!paused;$('pz').textContent=paused?'Resume':'Pause';
+  if(paused){$('ovc').innerHTML='<h2>Paused</h2><p>The return can wait a moment.</p><button class="go" id="res" type="button">Resume</button>';$('ov').hidden=false;$('res').onclick=pause;$('res').focus()}
+  else{$('ov').hidden=true;last=performance.now()}
+}
+$('start').onclick=start;
+$('pz').onclick=pause;
+function point(e){if(!st||!run||paused)return;const r=cv.getBoundingClientRect();st.x=Math.min(Math.max(e.clientX-r.left,st.tw/2),W-st.tw/2)}
+cv.addEventListener('pointermove',point);
+cv.addEventListener('pointerdown',e=>{point(e);cv.setPointerCapture(e.pointerId)});
+addEventListener('keydown',e=>{
+  if(e.key===' '&&run){e.preventDefault();pause();return}
+  if(!st)return;
+  if(['ArrowLeft','ArrowRight','a','d'].includes(e.key)){st.keys[e.key]=1;if(run)e.preventDefault()}
+});
+addEventListener('keyup',e=>{if(st)st.keys[e.key]=0});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&run&&!paused)pause()});
+}
+</script>
+</body>
+</html>
