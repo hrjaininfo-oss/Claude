@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Bazaar Dash</title>
+<title>Jalebi Dash</title>
 <meta name="claude:search" content="A 3D endless runner across four Indian city levels: a Jaipur bazaar at sunset, a rainy Mumbai seafront at night, the Varanasi ghats at dawn and snowy Shimla. Unlock each city by running far enough in the previous one or with coins. A kid sprints down three lanes while an angry sweet-shop owner chases with a ladle; the player jumps barriers and cows, slides under banners, lands on car roofs and dodges moving cars, buses, trucks and auto-rickshaws while collecting coins and power-ups. Real-time shadows, glow, particles, cinematic camera, synthesised sound and music. An original lane-runner arcade game.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
@@ -95,7 +95,7 @@ kbd{font:600 13px Inter,sans-serif;background:#0006;border:1px solid #fff3;borde
 <body>
 <main>
 <header>
-<h1>Bazaar Dash</h1>
+<h1>Jalebi Dash</h1>
 <p>You nicked a jalebi. The halwai saw. Run.</p>
 </header>
 
@@ -125,8 +125,8 @@ kbd{font:600 13px Inter,sans-serif;background:#0006;border:1px solid #fff3;borde
 
   <div class="ov" id="ov">
     <div class="card" id="card">
-      <h2>Bazaar Dash</h2>
-      <p>Outrun the halwai through the evening traffic.</p>
+      <h2>Jalebi Dash</h2>
+      <p>Outrun the halwai across four cities of India.</p>
       <div class="stats"><div><b id="bestMenu">0</b><span>Best score</span></div><div><b id="coinsMenu">0</b><span>Coins banked</span></div></div>
       <button class="go" id="playBtn" type="button">Run</button><br>
       <button class="ghost alt" id="shopBtn" type="button">Characters</button>
@@ -1673,7 +1673,7 @@ const game={
   },
   menuCard(){
     $('ov').className='ov';$('card').className='card';$('hud').hidden=true;
-    $('card').innerHTML=`<h2>Bazaar Dash</h2><p>Outrun the halwai through the evening traffic.</p>
+    $('card').innerHTML=`<h2>Jalebi Dash</h2><p>Outrun the halwai across four cities of India.</p>
       <p class="cityline">City: <b>${CITY.name}</b> · ${CITY.title}</p>
       <div class="stats"><div><b>${this.best.toLocaleString('en-IN')}</b><span>Best score</span></div><div><b>${this.bank.toLocaleString('en-IN')}</b><span>Coins banked</span></div></div>
       <button class="go" id="playBtn" type="button">Run</button><br>
