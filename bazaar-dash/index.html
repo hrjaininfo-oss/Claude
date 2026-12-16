@@ -81,6 +81,19 @@ canvas{display:block;width:100%;height:100%;touch-action:none;outline:none}
 .ghost{font:600 15px Inter,sans-serif;min-height:44px;padding:0 18px;border-radius:12px;border:2px solid #fff5;background:transparent;color:var(--ink);cursor:pointer;margin:10px 4px 0}
 button:focus-visible{outline:3px solid var(--tq);outline-offset:3px}
 .hint{font-size:14px;opacity:.8;margin-top:12px}
+.gem{display:inline-block;width:15px;height:15px;transform:rotate(45deg);border-radius:3px;background:linear-gradient(135deg,#ffffff,#7bdff2 40%,#2a8fd8);box-shadow:0 0 9px #7bdff2cc;margin:0 8px 0 3px}
+.gems{color:#bff3ff}
+.audio{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:6px 10px;align-items:center;max-width:430px;margin:12px auto 0;font-size:14px;text-align:left}
+.audio label{opacity:.85}
+.audio input{width:100%;accent-color:var(--gold,#ffc93c)}
+.revive .bar{height:8px;border-radius:99px;background:#0006;overflow:hidden;margin:10px 0 14px}
+.revive .bar i{display:block;height:100%;background:linear-gradient(90deg,#7bdff2,#ff4f8b)}
+.revive .price{font:800 34px/1 "Baloo 2",sans-serif;display:flex;align-items:center;justify-content:center;margin:6px 0}
+.revive .price .gem{width:22px;height:22px}
+.lives{letter-spacing:.5px;font-size:15px;opacity:.85}
+.gemline{font-size:13px;opacity:.85;margin:0 0 10px}
+.gemline .gem{width:11px;height:11px;margin:0 6px 0 2px;vertical-align:-1px}
+.stats.six{grid-template-columns:repeat(3,minmax(0,1fr))}
 .ghost.alt{border-color:var(--rose);background:#ff4f8b22}
 .keys{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:14px;font-size:15px;opacity:.9}
 kbd{font:600 13px Inter,sans-serif;background:#0006;border:1px solid #fff3;border-bottom-width:3px;border-radius:6px;padding:1px 7px;margin-right:4px}
@@ -108,7 +121,7 @@ kbd{font:600 13px Inter,sans-serif;background:#0006;border:1px solid #fff3;borde
   <div class="hud" id="hud" hidden>
     <div>
       <div class="score" id="score">0</div>
-      <div class="row"><span class="pill"><span class="coin"></span><span id="coins">0</span></span><span class="mult" id="mult">×1</span></div>
+      <div class="row"><span class="pill"><span class="coin"></span><span id="coins">0</span></span><span class="pill gems"><span class="gem"></span><span id="gems">0</span></span><span class="mult" id="mult">×1</span></div>
       <div class="chips" id="chips"></div>
       <div class="warn" id="warn" hidden>The halwai is right behind you!</div>
     </div>
@@ -182,7 +195,7 @@ const CFG={
   lane:2.4,startSpeed:15,maxSpeed:36,speedPerMeter:.0045,
   gravity:34,jumpV:11.5,dropV:-26,slideTime:.75,
   spawnZ:-150,despawnZ:16,magnetTime:10,doubleTime:12,jetTime:7,jetY:6.5,boardTime:15,
-  chaseFar:13,chaseNear:2.3
+  chaseFar:13,chaseNear:2.3,offerTime:6
 };
 const LANES=[-CFG.lane,0,CFG.lane];
 const ROAD_W=CFG.lane*3+.6,WALK=3;
@@ -193,141 +206,277 @@ const ROAD_W=CFG.lane*3+.6,WALK=3;
 class Sound{
   constructor(){
     this.ctx=null;this.sfxOn=store.get('sfx',true);this.musicOn=store.get('music',true);
+    this.sfxVol=store.get('sfxVol',.85);this.musVol=store.get('musVol',.7);
     this.bpm=128;this.step=0;this.next=0;this.timer=null;this.drone=null;
     this.scale=[0,1,4,5,7,8,11,12,13,16];
     this.melody=['4.5.4.2.1...0...','4.5.7.5.4.2.4...','7.7.8.7.5.4.5...','4.2.1.2.0.......'];
     this.bass=[0,0,5,7];this.root=65.41;this.bell=false;this.amb='none';
+    this.intensity=1;this.last={};this.loops={};
   }
-  setTheme(m){Object.assign(this,{bpm:m.bpm,scale:m.scale,melody:m.melody,bass:m.bass,root:m.root,bell:!!m.bell});
-    if(this.drone)this.drone.forEach((o,i)=>o.frequency.setTargetAtTime(this.root*(i?1.5:1),this.now(),.3))}
-  setAmbience(kind){
-    this.amb=kind;if(!this.ctx)return;const t=this.now(),A={none:[0,800,.5],rain:[.12,2600,.4],river:[.07,380,.7],wind:[.09,650,1.4]}[kind];
-    this.ambG.gain.setTargetAtTime(A[0],t,.5);this.ambF.frequency.setTargetAtTime(A[1],t,.3);this.ambF.Q.value=A[2];
-  }
-  ambTick(){ // occasional temple bells by the river, gusts in the hills
-    if(!this.ctx||!this.sfxOn)return;
-    if(this.amb==='river'&&Math.random()<.25){const f=pick([880,988,1175]);this.tone(f,1.6,{vol:.035});this.tone(f*2.76,.9,{vol:.012})}
-    if(this.amb==='wind'&&Math.random()<.3)this.noise(2.2,{filter:'bandpass',freq:400,to:1100,q:1.2,vol:.12});
-  }
-  thunder(){if(!this.ctx)return;const t=this.now()+.35;this.noise(2.6,{freq:420,to:50,vol:.6,when:t});this.noise(.25,{filter:'highpass',freq:1500,vol:.15,when:t-.05})}
-  unlock(){const t=this.now();[523,659,784,1047,784,1047,1319].forEach((f,i)=>this.tone(f,.22,{type:'triangle',vol:.12,when:t+i*.08}))}
+  /* ---------- set-up ---------- */
   init(){
-    if(this.ctx){if(this.ctx.state==='suspended')this.ctx.resume();return}
+    if(this.ctx){if(this.ctx.state!=='running')this.ctx.resume();return}
     const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
     const c=this.ctx=new AC();
-    const comp=c.createDynamicsCompressor();comp.threshold.value=-14;comp.connect(c.destination);
-    this.master=c.createGain();this.master.gain.value=.85;this.master.connect(comp);
-    this.sfx=c.createGain();this.sfx.gain.value=this.sfxOn?1:0;this.sfx.connect(this.master);
-    this.mus=c.createGain();this.mus.gain.value=this.musicOn?.3:0;this.mus.connect(this.master);
+    // iOS and some Android browsers only unlock audio after a sound starts inside a tap
+    const sb=c.createBufferSource();sb.buffer=c.createBuffer(1,1,22050);sb.connect(c.destination);sb.start(0);
+    const comp=c.createDynamicsCompressor();comp.threshold.value=-14;comp.ratio.value=4;comp.connect(c.destination);
+    this.master=c.createGain();this.master.gain.value=.9;this.master.connect(comp);
+    this.sfx=c.createGain();this.sfx.gain.value=this.sfxOn?this.sfxVol:0;this.sfx.connect(this.master);
+    this.musBus=c.createGain();this.musBus.gain.value=this.musicOn?.34*this.musVol:0;this.musBus.connect(this.master);
+    this.mus=c.createGain();this.mus.gain.value=1;this.mus.connect(this.musBus); // ducking stage
     this.noiseBuf=c.createBuffer(1,c.sampleRate*2,c.sampleRate);
     const d=this.noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
-    // a short reverb for space
     const ir=c.createBuffer(2,c.sampleRate*1.4,c.sampleRate);
     for(let ch=0;ch<2;ch++){const b=ir.getChannelData(ch);for(let i=0;i<b.length;i++)b[i]=(Math.random()*2-1)*Math.pow(1-i/b.length,3)}
     this.verb=c.createConvolver();this.verb.buffer=ir;const vg=c.createGain();vg.gain.value=.18;this.verb.connect(vg).connect(this.master);
     this.sfx.connect(this.verb);
-    // continuous beds: wind and engine hum
+    // a tempo-synced echo for the synth parts of the music
+    this.echo=c.createDelay(1);this.echo.delayTime.value=.75*60/this.bpm;const fb=c.createGain();fb.gain.value=.28;const wet=c.createGain();wet.gain.value=.35;
+    this.echo.connect(fb).connect(this.echo);this.echo.connect(wet).connect(this.mus);
+    // continuous beds: wind, engine hum, weather ambience
     const wind=c.createBufferSource();wind.buffer=this.noiseBuf;wind.loop=true;
     const wf=c.createBiquadFilter();wf.type='bandpass';wf.frequency.value=500;wf.Q.value=.6;
     this.windG=c.createGain();this.windG.gain.value=0;wind.connect(wf).connect(this.windG).connect(this.sfx);wind.start();
     this.engine=c.createOscillator();this.engine.type='sawtooth';this.engine.frequency.value=55;
     const ef=c.createBiquadFilter();ef.type='lowpass';ef.frequency.value=320;
-    this.engineG=c.createGain();this.engineG.gain.value=0;this.engine.connect(ef).connect(this.engineG).connect(this.sfx);this.engine.start();
+    this.engineG=c.createGain();this.engineG.gain.value=0;this.enginePan=this.panner(this.sfx);
+    this.engine.connect(ef).connect(this.engineG).connect(this.enginePan);this.engine.start();
     const amb=c.createBufferSource();amb.buffer=this.noiseBuf;amb.loop=true;
     this.ambF=c.createBiquadFilter();this.ambF.type='bandpass';this.ambG=c.createGain();this.ambG.gain.value=0;
     amb.connect(this.ambF).connect(this.ambG).connect(this.sfx);amb.start();this.setAmbience(this.amb);
     setInterval(()=>this.ambTick(),1500);
   }
+  now(){return this.ctx?this.ctx.currentTime:0}
+  can(name,gap){const t=performance.now()/1000;if(t-(this.last[name]||-99)<gap)return false;this.last[name]=t;return true} // no machine-gun repeats
+  panner(dest,pan=0){const c=this.ctx;if(!c.createStereoPanner)return dest;const p=c.createStereoPanner();p.pan.value=clamp(pan,-1,1);p.connect(dest);return p}
+  out(o){const d=o.dest||this.sfx;return o.pan==null?d:this.panner(d,o.pan)}
+  setTheme(m){Object.assign(this,{bpm:m.bpm,scale:m.scale,melody:m.melody,bass:m.bass,root:m.root,bell:!!m.bell});
+    if(this.echo)this.echo.delayTime.setTargetAtTime(.75*60/this.bpm,this.now(),.1);
+    if(this.drone)this.drone.forEach((o,i)=>o.frequency.setTargetAtTime(this.root*(i?1.5:1),this.now(),.3))}
+  setAmbience(kind){
+    this.amb=kind;if(!this.ctx)return;const t=this.now(),A={none:[0,800,.5],rain:[.12,2600,.4],river:[.07,380,.7],wind:[.09,650,1.4]}[kind];
+    this.ambG.gain.setTargetAtTime(A[0],t,.5);this.ambF.frequency.setTargetAtTime(A[1],t,.3);this.ambF.Q.value=A[2];
+  }
+  ambTick(){
+    if(!this.ctx||!this.sfxOn)return;
+    if(this.amb==='river'&&Math.random()<.25){const f=pick([880,988,1175]);this.tone(f,1.6,{vol:.035,pan:rand(-.6,.6)});this.tone(f*2.76,.9,{vol:.012})}
+    if(this.amb==='wind'&&Math.random()<.3)this.noise(2.2,{filter:'bandpass',freq:400,to:1100,q:1.2,vol:.12,pan:rand(-.8,.8)});
+    if(this.loops.station)for(let i=0;i<3;i++)if(Math.random()<.5)this.babble(rand(-.9,.9));
+  }
+  /* ---------- building blocks ---------- */
   tone(f,dur,o={}){
     const c=this.ctx;if(!c)return;
     const t=o.when??c.currentTime,osc=c.createOscillator(),g=c.createGain();
     osc.type=o.type||'sine';osc.frequency.setValueAtTime(f,t);
     if(o.to)osc.frequency.exponentialRampToValueAtTime(o.to,t+dur);
+    if(o.detune)osc.detune.value=o.detune;
     g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(o.vol||.2,t+(o.attack||.006));
     g.gain.exponentialRampToValueAtTime(.0001,t+dur);
-    osc.connect(g).connect(o.dest||this.sfx);osc.start(t);osc.stop(t+dur+.03);
+    let node=osc;if(o.lp){const f2=c.createBiquadFilter();f2.type='lowpass';f2.frequency.value=o.lp;node.connect(f2);node=f2}
+    node.connect(g).connect(this.out(o));osc.start(t);osc.stop(t+dur+.03);
   }
   noise(dur,o={}){
     const c=this.ctx;if(!c)return;
     const t=o.when??c.currentTime,src=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();
     src.buffer=this.noiseBuf;f.type=o.filter||'lowpass';f.frequency.setValueAtTime(o.freq||1000,t);
     if(o.to)f.frequency.exponentialRampToValueAtTime(o.to,t+dur);f.Q.value=o.q||1;
-    g.gain.setValueAtTime(o.vol||.3,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
-    src.connect(f).connect(g).connect(o.dest||this.sfx);src.start(t,Math.random());src.stop(t+dur+.03);
+    g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(o.vol||.3,t+(o.attack||.004));g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+    src.connect(f).connect(g).connect(this.out(o));src.start(t,Math.random());src.stop(t+dur+.03);
   }
-  voice(f0,dur,vowel,when){ // simple two-formant shout
-    const c=this.ctx;if(!c)return;const t=when??c.currentTime;
-    const o=c.createOscillator();o.type='sawtooth';o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f0*.78,t+dur);
-    const g=c.createGain();g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.55,t+.03);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
-    vowel.forEach(fr=>{const bp=c.createBiquadFilter();bp.type='bandpass';bp.frequency.value=fr;bp.Q.value=7;o.connect(bp).connect(g)});
-    g.connect(this.sfx);o.start(t);o.stop(t+dur+.05);
+  synth(f,dur,o={}){ // two detuned saws through a filter: the arcade lead and brass
+    const c=this.ctx;if(!c)return;const t=o.when??c.currentTime,g=c.createGain(),lp=c.createBiquadFilter();
+    lp.type='lowpass';lp.frequency.setValueAtTime(o.cut||2200,t);if(o.cutTo)lp.frequency.exponentialRampToValueAtTime(o.cutTo,t+dur);lp.Q.value=o.q||2;
+    g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(o.vol||.06,t+(o.attack||.01));g.gain.setValueAtTime(o.vol||.06,t+dur*.6);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+    lp.connect(g).connect(this.out(o));if(o.echo&&this.echo)g.connect(this.echo);
+    for(const dt of [-7,7]){const osc=c.createOscillator();osc.type=o.type||'sawtooth';osc.frequency.setValueAtTime(f,t);if(o.to)osc.frequency.exponentialRampToValueAtTime(o.to,t+dur);osc.detune.value=dt;osc.connect(lp);osc.start(t);osc.stop(t+dur+.05)}
   }
-  now(){return this.ctx?this.ctx.currentTime:0}
-  coin(streak){const p=1+Math.min(streak,14)*.045;this.tone(988*p,.07,{type:'square',vol:.06});this.tone(1319*p,.18,{type:'square',vol:.06,when:this.now()+.06})}
-  jump(){this.tone(260,.22,{type:'triangle',to:720,vol:.2});this.noise(.14,{filter:'highpass',freq:2500,vol:.05})}
-  slide(){this.noise(.38,{filter:'bandpass',freq:2600,to:450,q:2,vol:.25})}
-  lane(){this.noise(.1,{filter:'bandpass',freq:1700,to:800,q:3,vol:.18})}
-  land(){this.tone(130,.09,{to:60,vol:.2});this.noise(.08,{freq:600,vol:.08})}
-  footstep(){this.noise(.045,{freq:380,vol:.07})}
-  roof(){this.tone(90,.18,{type:'square',to:60,vol:.12});this.noise(.12,{freq:2000,vol:.1})}
+  // formant voice: each syllable is a vowel with a pitch contour; child or grown-up register
+  say(parts,o={}){
+    const c=this.ctx;if(!c||!this.sfxOn)return;
+    const V={a:[800,1250,2600],e:[480,1900,2600],i:[320,2400,3000],o:[500,880,2500],u:[340,800,2300]},k=o.kid?1.18:1;
+    let t=o.when??c.currentTime;
+    for(const p of parts){
+      if(p.gap){t+=p.gap;continue}
+      if(p.p){this.noise(.03,{when:t,filter:'lowpass',freq:900,vol:.25*(o.vol||1),pan:o.pan});t+=.03;continue}
+      if(p.s){this.noise(p.s,{when:t,filter:'highpass',freq:4200,vol:.12*(o.vol||1),pan:o.pan});t+=p.s;continue}
+      const osc=c.createOscillator(),g=c.createGain(),sum=c.createGain();sum.gain.value=1;
+      osc.type='sawtooth';osc.frequency.setValueAtTime(p.f[0],t);osc.frequency.exponentialRampToValueAtTime(p.f[1],t+p.d);
+      const vib=c.createOscillator(),vd=c.createGain();vib.frequency.value=p.r?28:6;vd.gain.value=p.r?p.f[0]*.12:p.f[0]*.025;vib.connect(vd).connect(osc.frequency);
+      V[p.v].forEach((fr,i)=>{const bp=c.createBiquadFilter();bp.type='bandpass';bp.frequency.value=fr*k;bp.Q.value=i?10:6;const fg=c.createGain();fg.gain.value=[1,.55,.2][i];osc.connect(bp).connect(fg).connect(sum)});
+      const v=(o.vol||1)*.9;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+.025);g.gain.setValueAtTime(v,t+p.d*.7);g.gain.exponentialRampToValueAtTime(.0001,t+p.d);
+      sum.connect(g).connect(this.out(o));
+      if(p.h)this.noise(.06,{when:t-.04,filter:'bandpass',freq:1800,q:1,vol:.06*(o.vol||1),pan:o.pan});
+      osc.start(t);osc.stop(t+p.d+.05);vib.start(t);vib.stop(t+p.d+.05);t+=p.d;
+    }
+  }
+  /* ---------- player ---------- */
+  coin(streak){const p=1+Math.min(streak,14)*.045;this.tone(988*p,.07,{type:'square',vol:.055,lp:5000});this.tone(1319*p,.18,{type:'square',vol:.055,lp:5000,when:this.now()+.06});this.tone(2637*p,.12,{vol:.025,when:this.now()+.06})}
+  jump(){this.noise(.22,{filter:'bandpass',freq:500,to:2600,q:1.4,vol:.22});this.tone(300,.16,{type:'triangle',to:760,vol:.12})}
+  woohoo(){if(this.can('woohoo',2.4))this.say([{v:'u',f:[340,450],d:.15,h:true},{gap:.04},{v:'u',f:[520,740],d:.27,h:true}],{kid:true,vol:.55})}
+  oh(pan){if(this.can('oh',1.6))this.say([{v:'o',f:[460,330],d:.26,h:true}],{kid:true,vol:.55,pan})}
+  oops(){this.say([{v:'u',f:[430,400],d:.12,h:true},{gap:.025},{p:1},{s:.11}],{kid:true,vol:.6})}
+  yay(){if(this.can('yay',3))this.say([{v:'e',f:[420,560],d:.24,h:true}],{kid:true,vol:.45})}
+  slide(){this.noise(.38,{filter:'bandpass',freq:2600,to:450,q:2,vol:.22})}
+  lane(dir=0){if(this.can('lane',.06))this.noise(.12,{filter:'bandpass',freq:1900,to:700,q:3,vol:.16,pan:dir*.5})}
+  land(){this.tone(120,.12,{to:55,vol:.22});this.noise(.07,{freq:500,vol:.07})}
+  footstep(){this.noise(.04,{freq:rand(320,440),vol:.055})}
+  roof(){this.tone(90,.18,{type:'square',to:60,vol:.1});this.noise(.12,{freq:2000,vol:.1});this.tone(660,.25,{type:'triangle',to:990,vol:.06,when:this.now()+.05})}
   bump(){this.tone(180,.12,{type:'square',to:110,vol:.08})}
-  stumble(){this.tone(220,.25,{type:'sawtooth',to:90,vol:.13});this.noise(.2,{freq:700,vol:.25})}
-  crash(){this.noise(.8,{freq:2200,to:120,vol:.65});this.tone(110,.6,{to:35,vol:.55});this.tone(73,.4,{type:'square',to:40,vol:.12})}
-  power(){[523,659,784,1047,1319].forEach((f,i)=>this.tone(f,.18,{type:'triangle',vol:.13,when:this.now()+i*.055}))}
-  loop(kind,on){ // continuous jet roar / hoverboard hum
-    if(!this.ctx)return;this.loops=this.loops||{};const c=this.ctx,t=c.currentTime;
+  stumble(){this.tone(220,.25,{type:'sawtooth',to:90,vol:.11,lp:1400});this.noise(.2,{freq:700,vol:.22});this.say([{v:'a',f:[520,380],d:.16,h:true}],{kid:true,vol:.4})}
+  crash(){ // comical impact: thud, crash and a cartoon boing
+    this.noise(.7,{freq:2200,to:120,vol:.6});this.tone(110,.5,{to:35,vol:.5});
+    const t=this.now()+.08,c=this.ctx;if(!c)return;const o=c.createOscillator(),g=c.createGain(),lfo=c.createOscillator(),ld=c.createGain();
+    o.type='sine';o.frequency.setValueAtTime(140,t);o.frequency.exponentialRampToValueAtTime(520,t+.12);o.frequency.exponentialRampToValueAtTime(110,t+.6);
+    lfo.frequency.value=17;ld.gain.value=40;lfo.connect(ld).connect(o.frequency);g.gain.setValueAtTime(.2,t);g.gain.exponentialRampToValueAtTime(.0001,t+.65);
+    o.connect(g).connect(this.sfx);o.start(t);o.stop(t+.7);lfo.start(t);lfo.stop(t+.7);
+    setTimeout(()=>this.oops(),220);
+  }
+  /* ---------- rewards ---------- */
+  power(kind){
+    const n=this.now();
+    if(kind==='magnet'){this.tone(220,.35,{type:'square',to:880,vol:.07,lp:2000});for(let i=0;i<6;i++)this.tone(1200+i*180,.05,{type:'square',vol:.03,when:n+.05+i*.04,lp:4000})}
+    else if(kind==='double'){this.noise(.12,{filter:'highpass',freq:3000,vol:.2});[1760,2637].forEach((f,i)=>this.tone(f,.5,{vol:.08,when:n+.1+i*.08}))}
+    else if(kind==='shield'){[523,659,784,1047].forEach((f,i)=>this.tone(f,.7,{type:'triangle',vol:.06,when:n+i*.03}));this.noise(.8,{filter:'highpass',freq:6000,vol:.05})}
+    else [523,659,784,1047,1319].forEach((f,i)=>this.tone(f,.18,{type:'triangle',vol:.12,when:n+i*.055}));
+    this.yay();
+  }
+  diamond(){const n=this.now();[1568,2093,2637,3136,4186].forEach((f,i)=>{this.tone(f,.6,{vol:.06,when:n+i*.06});this.tone(f*2.01,.3,{vol:.015,when:n+i*.06})});this.noise(.7,{filter:'highpass',freq:7000,vol:.06,when:n+.1})}
+  multiplier(){const n=this.now();[392,523,659,784,1047].forEach((f,i)=>this.synth(f,.16,{vol:.05,when:n+i*.06,type:'square',cut:3000}));this.synth(1047,.6,{vol:.05,when:n+.32,cut:4000})}
+  combo(){const n=this.now();for(let i=0;i<8;i++)this.tone(1319*2**(i/12*2),.09,{type:'square',vol:.035,when:n+i*.035,lp:6000});this.yay()}
+  highScore(){const n=this.now();[523,659,784,1047,784,1047,1319].forEach((f,i)=>this.synth(f,i===6?.9:.18,{vol:.06,when:n+i*.12,cut:2600,type:'sawtooth'}));this.noise(1.2,{filter:'highpass',freq:5000,vol:.08,when:n+.72})}
+  gameOver(){ // a sad, silly descending 'wah wah'
+    const n=this.now()+.1;[392,370,349].forEach((f,i)=>this.synth(f,.42,{vol:.07,when:n+i*.45,cut:500,cutTo:1600,type:'sawtooth'}));
+    const c=this.ctx;if(!c)return;const t=n+1.35,o=c.createOscillator(),g=c.createGain(),lfo=c.createOscillator(),ld=c.createGain(),lp=c.createBiquadFilter();
+    o.type='sawtooth';o.frequency.setValueAtTime(330,t);o.frequency.linearRampToValueAtTime(300,t+1.1);lfo.frequency.value=6;ld.gain.value=9;lfo.connect(ld).connect(o.frequency);
+    lp.type='lowpass';lp.frequency.setValueAtTime(600,t);lp.frequency.linearRampToValueAtTime(1500,t+.3);lp.frequency.linearRampToValueAtTime(400,t+1.1);
+    g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.08,t+.05);g.gain.exponentialRampToValueAtTime(.0001,t+1.2);
+    o.connect(lp).connect(g).connect(this.sfx);o.start(t);o.stop(t+1.25);lfo.start(t);lfo.stop(t+1.25);
+  }
+  offer(){const n=this.now();for(let i=0;i<6;i++){this.tone(62,.16,{to:45,vol:.3,when:n+i*.9});this.tone(62,.14,{to:45,vol:.2,when:n+i*.9+.2})}this.tone(880,.4,{type:'triangle',vol:.06,when:n})} // a heartbeat under the countdown
+  restart(){this.noise(.5,{filter:'bandpass',freq:300,to:3000,q:1.2,vol:.18});const n=this.now();[392,523,659,784].forEach((f,i)=>this.tone(f,.15,{type:'square',vol:.05,when:n+.2+i*.06,lp:4000}))}
+  revive(){const n=this.now();[523,784,1047,1568,2093].forEach((f,i)=>this.tone(f,.5,{vol:.07,when:n+i*.07}));this.noise(.9,{filter:'highpass',freq:5000,vol:.07});this.woohoo()}
+  /* ---------- the halwai ---------- */
+  hey(pan){if(!this.can('hey',1.3))return;
+    const lines=[[{v:'a',f:[170,215],d:.13,r:true},{v:'e',f:[230,150],d:.28}],[{v:'u',f:[165,190],d:.12},{v:'o',f:[210,140],d:.32}],[{v:'a',f:[150,190],d:.1},{gap:.02},{v:'e',f:[200,240],d:.26}]];
+    this.say(pick(lines),{vol:.75,pan})}
+  huh(pan){if(this.can('huh',3))this.say([{v:'a',f:[130,280],d:.34,h:true}],{vol:.6,pan});this.tone(1600,.6,{to:400,vol:.04,when:this.now()+.3})}
+  caught(){this.say([{v:'a',f:[200,235],d:.12},{gap:.02},{p:1},{v:'a',f:[250,160],d:.32,r:true}],{vol:.8});this.clang(0)}
+  halwaiStep(pan,vol){this.tone(78,.1,{to:42,vol:.2*vol,pan});this.noise(.06,{freq:260,vol:.08*vol,pan})}
+  swing(pan){if(this.can('swing',.55))this.noise(.16,{filter:'bandpass',freq:800,to:2400,q:2,vol:.12,pan})}
+  clang(pan){if(!this.can('clang',.35))return;[620,1711,3350,5200].forEach((f,i)=>this.tone(f,.6-i*.1,{vol:[.08,.05,.03,.015][i],pan}))}
+  moo(){this.tone(170,.7,{type:'sawtooth',to:120,vol:.05,attack:.15,lp:900})}
+  /* ---------- traffic ---------- */
+  horn(pan){if(!this.can('horn',.5))return;const t=this.now();[0,.24].forEach(d=>{this.tone(415,.17,{type:'square',vol:.05,when:t+d,pan,lp:3000});this.tone(523,.17,{type:'square',vol:.04,when:t+d,pan,lp:3000})})}
+  busHorn(pan){if(!this.can('bushorn',.8))return;const t=this.now();this.synth(196,.55,{vol:.06,when:t,pan,cut:1500});this.synth(247,.55,{vol:.05,when:t,pan,cut:1500})}
+  whoosh(pan){if(this.can('whoosh',.25))this.noise(.45,{filter:'bandpass',freq:300,to:1800,q:1.5,vol:.28,pan})}
+  /* ---------- railway ---------- */
+  trainHorn(vol,pan){if(!this.can('thorn',1.5))return;const t=this.now();for(const [f,d] of [[311,0],[370,0],[311,.95],[370,.95]])this.synth(f,d?1.4:.8,{vol:.07*vol,when:t+d,pan,cut:1400*Math.max(.5,vol),attack:.06})}
+  wheels(vol,pan){const t=this.now();for(const d of [0,.11]){this.noise(.06,{when:t+d,filter:'bandpass',freq:900,q:2,vol:.22*vol,pan});this.tone(150,.07,{when:t+d,to:70,vol:.18*vol,pan})}} // dhak-dhak
+  crossingBell(vol){this.tone(1250,.35,{vol:.05*vol,pan:-.3});this.tone(1250*2.7,.2,{vol:.015*vol,pan:-.3});this.tone(1050,.35,{vol:.05*vol,pan:.3,when:this.now()+.27})}
+  brake(vol,pan){const t=this.now();const c=this.ctx;if(!c)return;const o=c.createOscillator(),g=c.createGain(),lfo=c.createOscillator(),ld=c.createGain();
+    o.frequency.value=2300;lfo.frequency.value=9;ld.gain.value=60;lfo.connect(ld).connect(o.frequency);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.025*vol,t+.2);g.gain.exponentialRampToValueAtTime(.0001,t+1.6);
+    o.connect(g).connect(this.panner(this.sfx,pan));o.start(t);o.stop(t+1.7);lfo.start(t);lfo.stop(t+1.7);
+    this.noise(1.6,{when:t+1.5,filter:'highpass',freq:2500,vol:.12*vol,pan,attack:.02})} // then the air-brake hiss
+  babble(pan){this.say([{v:pick(['a','e','o','u','i']),f:[rand(150,260),rand(140,250)],d:rand(.08,.16)},{v:pick(['a','e','o']),f:[rand(150,260),rand(140,250)],d:rand(.08,.14)}],{vol:.06,pan})}
+  chime(){const n=this.now();[659,831,988,1319].forEach((f,i)=>{this.tone(f,.9,{vol:.05,when:n+i*.32,pan:-.2});this.tone(f*2,.5,{vol:.012,when:n+i*.32,pan:-.2})})}
+  announce(){ // chime, then a station announcement in the distance (spoken where the device has a Hindi or Indian-English voice)
+    if(!this.sfxOn||!this.can('announce',20))return;this.chime();
+    const ss=window.speechSynthesis;if(!ss||!window.SpeechSynthesisUtterance)return;
+    const vs=ss.getVoices(),v=vs.find(x=>/^hi/i.test(x.lang))||vs.find(x=>/en[-_]IN/i.test(x.lang));if(!v)return;
+    const hi=/^hi/i.test(v.lang),L=pick([
+      ['यात्रीगण कृपया ध्यान दें। गाड़ी कुछ ही देर में आ रही है।','Yatri kripya dhyan dein. Gaadi kuch hi der mein aa rahi hai.'],
+      ['कृपया पटरी से दूर रहें।','Kripya patri se door rahein.'],
+      ['यात्रीगण कृपया ध्यान दें। कृपया पटरी से दूर रहें।','Yatri kripya dhyan dein. Kripya patri se door rahein.']]);
+    setTimeout(()=>{if(!this.sfxOn||!this.ctx||this.ctx.state!=='running')return;const u=new SpeechSynthesisUtterance(hi?L[0]:L[1]);u.voice=v;u.lang=v.lang;u.volume=.3*this.sfxVol;u.rate=.92;ss.cancel();ss.speak(u)},1400);
+  }
+  hush(){if(window.speechSynthesis)speechSynthesis.cancel()}
+  trainBed(on){ // deep rumble for the passing train
+    if(!this.ctx)return;const c=this.ctx,t=c.currentTime;
+    if(on&&!this.tb){const src=c.createBufferSource();src.buffer=this.noiseBuf;src.loop=true;const lp=c.createBiquadFilter();lp.type='lowpass';lp.frequency.value=180;
+      const o=c.createOscillator();o.type='sawtooth';o.frequency.value=38;const ol=c.createBiquadFilter();ol.type='lowpass';ol.frequency.value=120;
+      const g=c.createGain();g.gain.value=0;const p=this.panner(this.sfx);src.connect(lp).connect(g);o.connect(ol).connect(g);g.connect(p);src.start();o.start();this.tb={src,o,g,p}}
+    else if(!on&&this.tb){const b=this.tb;b.g.gain.setTargetAtTime(0,t,.3);b.src.stop(t+1.5);b.o.stop(t+1.5);this.tb=null}
+  }
+  trainMix(vol,pan){if(!this.tb)return;const t=this.now();this.tb.g.gain.setTargetAtTime(.55*vol,t,.15);if(this.tb.p.pan)this.tb.p.pan.setTargetAtTime(clamp(pan,-1,1),t,.15)}
+  /* ---------- loops: jetpack, hoverboard, station crowd ---------- */
+  loop(kind,on){
+    if(!this.ctx)return;const c=this.ctx,t=c.currentTime;
     if(on&&!this.loops[kind]){
       const src=c.createBufferSource();src.buffer=this.noiseBuf;src.loop=true;const f=c.createBiquadFilter(),g=c.createGain();g.gain.value=0;
-      if(kind==='jet'){f.type='lowpass';f.frequency.value=900;g.gain.setTargetAtTime(.3,t,.15)}else{f.type='bandpass';f.frequency.value=2600;f.Q.value=5;g.gain.setTargetAtTime(.07,t,.15)}
+      const cfg={jet:['lowpass',900,1,.3,'sawtooth',70,.05],board:['bandpass',2600,5,.07,'sine',190,.12],station:['bandpass',700,.7,.05,'sine',0,0]}[kind];
+      f.type=cfg[0];f.frequency.value=cfg[1];f.Q.value=cfg[2];g.gain.setTargetAtTime(cfg[3],t,.4);
       src.connect(f).connect(g).connect(this.sfx);src.start();
-      const osc=c.createOscillator();osc.type=kind==='jet'?'sawtooth':'sine';osc.frequency.value=kind==='jet'?70:190;
-      const og=c.createGain();og.gain.value=kind==='jet'?.05:.12;osc.connect(og).connect(g);osc.start();
+      let osc=null;if(cfg[5]){osc=c.createOscillator();osc.type=cfg[4];osc.frequency.value=cfg[5];const og=c.createGain();og.gain.value=cfg[6];osc.connect(og).connect(g);osc.start()}
       this.loops[kind]={src,g,osc};
-    }else if(!on&&this.loops[kind]){const L=this.loops[kind];L.g.gain.setTargetAtTime(0,t,.1);L.src.stop(t+.5);L.osc.stop(t+.5);delete this.loops[kind]}
+    }else if(!on&&this.loops[kind]){const L=this.loops[kind];L.g.gain.setTargetAtTime(0,t,.25);L.src.stop(t+1.2);if(L.osc)L.osc.stop(t+1.2);delete this.loops[kind]}
   }
   loopsOff(){this.loop('jet',false);this.loop('board',false)}
-  jetStart(){this.noise(.7,{filter:'bandpass',freq:300,to:2600,q:1,vol:.45});this.tone(180,.6,{type:'sawtooth',to:640,vol:.08})}
-  boardOn(){[392,523,659,880].forEach((f,i)=>this.tone(f,.2,{type:'sine',vol:.12,when:this.now()+i*.05}))}
-  boardBreak(){this.noise(.5,{filter:'highpass',freq:1400,vol:.38});this.tone(620,.4,{type:'square',to:110,vol:.1})}
+  jetStart(){this.noise(.7,{filter:'bandpass',freq:300,to:2600,q:1,vol:.45});this.tone(180,.6,{type:'sawtooth',to:640,vol:.07,lp:2000});this.woohoo()}
+  boardOn(){[392,523,659,880].forEach((f,i)=>this.tone(f,.2,{vol:.12,when:this.now()+i*.05}));this.yay()}
+  boardBreak(){this.noise(.5,{filter:'highpass',freq:1400,vol:.38});this.tone(620,.4,{type:'square',to:110,vol:.09,lp:2500});this.oh(0)}
   shieldBreak(){this.noise(.4,{filter:'highpass',freq:3000,vol:.35});this.tone(880,.3,{type:'triangle',to:220,vol:.18})}
-  horn(){const t=this.now();[0,.24].forEach(d=>{this.tone(415,.17,{type:'square',vol:.055,when:t+d});this.tone(523,.17,{type:'square',vol:.045,when:t+d})})}
-  busHorn(){const t=this.now();this.tone(196,.55,{type:'sawtooth',vol:.06,when:t});this.tone(247,.55,{type:'sawtooth',vol:.05,when:t})}
-  whoosh(){this.noise(.45,{filter:'bandpass',freq:300,to:1800,q:1.5,vol:.3})}
-  moo(){this.tone(170,.7,{type:'sawtooth',to:120,vol:.05,attack:.15})}
-  hey(){this.voice(210,.32,[750,1200])}
-  caught(){const t=this.now();this.voice(240,.25,[650,1100],t);this.voice(200,.5,[500,900],t+.28)}
-  click(){this.tone(660,.05,{type:'square',vol:.05})}
-  firework(){if(!this.ctx)return;const t=this.now()+.25;this.noise(.7,{freq:260,to:90,vol:.1,when:t});for(let i=0;i<7;i++)this.noise(.03,{filter:'highpass',freq:5000,vol:.025,when:t+.2+i*.06+Math.random()*.04})}
-  beds(speed,engine,engineHz){
+  /* ---------- menus and weather ---------- */
+  click(){this.tone(660,.05,{type:'square',vol:.045,lp:4000})}
+  unlock(){const t=this.now();[523,659,784,1047,784,1047,1319].forEach((f,i)=>this.tone(f,.22,{type:'triangle',vol:.12,when:t+i*.08}))}
+  firework(){if(!this.ctx)return;const t=this.now()+.25,pan=rand(-.7,.7);this.noise(.7,{freq:260,to:90,vol:.1,when:t,pan});for(let i=0;i<7;i++)this.noise(.03,{filter:'highpass',freq:5000,vol:.025,when:t+.2+i*.06+Math.random()*.04,pan})}
+  thunder(){if(!this.ctx)return;const t=this.now()+.35;this.noise(2.6,{freq:420,to:50,vol:.6,when:t});this.noise(.25,{filter:'highpass',freq:1500,vol:.15,when:t-.05})}
+  beds(speed,engine,engineHz,pan=0){
     if(!this.ctx)return;const t=this.ctx.currentTime;
     this.windG.gain.setTargetAtTime(clamp((speed-8)/28,0,1)*.07,t,.2);
     this.engineG.gain.setTargetAtTime(engine*.13,t,.12);this.engine.frequency.setTargetAtTime(engineHz,t,.2);
+    if(this.enginePan.pan)this.enginePan.pan.setTargetAtTime(clamp(pan,-1,1),t,.1);
   }
+  /* ---------- music: dhol, tabla, bass, arp and an arcade lead ---------- */
   startMusic(){
     if(!this.ctx||this.timer)return;
+    this.mus.gain.cancelScheduledValues(this.now());this.mus.gain.setTargetAtTime(1,this.now(),.05);
     this.next=this.ctx.currentTime+.06;this.step=0;
     const c=this.ctx;this.drone=[this.root,this.root*1.5].map(f=>{const o=c.createOscillator(),g=c.createGain();o.type='sawtooth';o.frequency.value=f;
-      const lp=c.createBiquadFilter();lp.type='lowpass';lp.frequency.value=360;g.gain.value=.045;o.connect(lp).connect(g).connect(this.mus);o.start();return o});
+      const lp=c.createBiquadFilter();lp.type='lowpass';lp.frequency.value=300;g.gain.value=.03;o.connect(lp).connect(g).connect(this.mus);o.start();return o});
     this.timer=setInterval(()=>this.schedule(),25);
   }
-  stopMusic(){clearInterval(this.timer);this.timer=null;if(this.drone){this.drone.forEach(o=>o.stop());this.drone=null}}
-  schedule(){const spb=60/this.bpm/4;while(this.next<this.ctx.currentTime+.12){this.playStep(this.step,this.next);this.next+=spb;this.step=(this.step+1)%64}}
+  stopMusic(duck){
+    clearInterval(this.timer);this.timer=null;if(this.drone){this.drone.forEach(o=>o.stop(this.now()+.4));this.drone=null}
+    if(this.ctx)this.mus.gain.setTargetAtTime(duck?.0001:1,this.now(),.15);
+  }
+  setIntensity(i){this.intensity=i}
+  schedule(){const spb=60/(this.bpm+this.intensity*3)/4;while(this.next<this.ctx.currentTime+.12){this.playStep(this.step,this.next);this.next+=spb;this.step=(this.step+1)%64}}
+  dhol(t,kind){const m=this.mus;
+    if(kind==='dha'){this.tone(115,.32,{to:52,vol:.5,when:t,dest:m});this.noise(.05,{when:t,freq:900,vol:.18,dest:m})}
+    else{this.tone(330,.11,{type:'triangle',to:250,vol:.12,when:t,dest:m});this.noise(.06,{when:t,filter:'bandpass',freq:2600,q:1.5,vol:.16,dest:m})}}
+  tabla(t,kind){const m=this.mus;
+    if(kind==='ge'){this.tone(72,.3,{to:104,vol:.24,when:t,dest:m})}
+    else{this.tone(740,.17,{vol:.09,when:t,dest:m});this.tone(1110,.1,{vol:.03,when:t,dest:m});this.noise(.02,{when:t,filter:'highpass',freq:4000,vol:.05,dest:m})}}
   playStep(s,t){
-    const b=s%16,bar=s>>4,m=this.mus;
-    if(b===0||b===8||b===10)this.tone(150,.28,{to:42,vol:.55,when:t,dest:m});
-    if(b===4||b===12){this.noise(.14,{filter:'bandpass',freq:1800,vol:.18,when:t,dest:m});this.tone(240,.08,{type:'triangle',to:180,vol:.08,when:t,dest:m})}
-    if(s%2)this.noise(.035,{filter:'highpass',freq:8000,vol:.06,when:t,dest:m});
-    if([3,7,11,14,15].includes(b))this.tone(720,.1,{type:'triangle',to:610,vol:.08,when:t,dest:m});
-    if(b%4===0)this.tone(this.root*2**(this.bass[bar]/12)*(b===8?2:1),.24,{type:'triangle',vol:.24,when:t,dest:m});
+    const b=s%16,bar=s>>4,m=this.mus,I=this.intensity;
+    // dhol: dha on the downbeats, a bright 'tin' backbeat
+    if(b===0||b===6||b===10)this.dhol(t,'dha');
+    if(b===4||b===12)this.dhol(t,'tin');
+    if(I>=2&&(b===4||b===12))this.noise(.12,{when:t,filter:'bandpass',freq:1500,q:.8,vol:.12,dest:m});
+    // tabla fills and hats
+    if(I>=1&&[2,7,11,13,15].includes(b))this.tabla(t,b===13?'ge':'na');
+    if(s%2&&I>=1)this.noise(.03,{filter:'highpass',freq:8000,vol:.045,when:t,dest:m});
+    if(I>=3&&s%2===0)this.noise(.02,{filter:'highpass',freq:9500,vol:.03,when:t,dest:m});
+    // synth bass
+    if(b%4===0||b===14){const f=this.root*2**(this.bass[bar]/12)*(b===8?2:1);this.synth(f,.22,{vol:.07,when:t,dest:m,cut:600,cutTo:200,q:4})}
+    // arpeggio on the scale, with echo
+    if(I>=1&&b%2===0){const deg=[0,2,4,7,4,2,0,4][(b/2)|0]+((bar&1)?1:0);const f=this.root*8*2**(this.scale[deg%this.scale.length]/12);
+      if(this.bell)this.tone(f,.3,{vol:.022,when:t,dest:m});else this.tone(f,.12,{type:'square',vol:.016,when:t,dest:m,lp:3000})}
+    // lead melody
     const ch=this.melody[bar][b];
     if(ch!=='.'){const f=this.root*8*2**(this.scale[+ch]/12);
       if(this.bell){this.tone(f,.6,{vol:.06,when:t,dest:m});this.tone(f*2.76,.3,{vol:.018,when:t,dest:m})}
-      else{this.tone(f,.24,{type:'triangle',vol:.07,when:t,dest:m});this.tone(f/2,.18,{type:'square',vol:.016,when:t,dest:m})}}
+      else if(I>=2)this.synth(f,.26,{vol:.045,when:t,dest:m,cut:2400,echo:true,type:'square'});
+      else this.tone(f,.24,{type:'triangle',vol:.07,when:t,dest:m})}
   }
-  setSfx(on){this.sfxOn=on;store.set('sfx',on);if(this.sfx)this.sfx.gain.value=on?1:0}
-  setMusic(on){this.musicOn=on;store.set('music',on);if(this.mus)this.mus.gain.value=on?.3:0}
-  suspend(){if(this.ctx)this.ctx.suspend()}
-  resume(){if(this.ctx)this.ctx.resume()}
+  /* ---------- settings ---------- */
+  setSfx(on){this.sfxOn=on;store.set('sfx',on);if(this.sfx)this.sfx.gain.value=on?this.sfxVol:0;if(!on)this.hush()}
+  setMusic(on){this.musicOn=on;store.set('music',on);if(this.musBus)this.musBus.gain.value=on?.34*this.musVol:0}
+  setSfxVol(v){this.sfxVol=v;store.set('sfxVol',v);if(this.sfx&&this.sfxOn)this.sfx.gain.value=v}
+  setMusVol(v){this.musVol=v;store.set('musVol',v);if(this.musBus&&this.musicOn)this.musBus.gain.value=.34*v}
+  suspend(){if(this.ctx)this.ctx.suspend();if(window.speechSynthesis)speechSynthesis.pause()}
+  resume(){if(this.ctx)this.ctx.resume();if(window.speechSynthesis)speechSynthesis.resume()}
 }
 const sound=new Sound();
 
@@ -1338,11 +1487,11 @@ class Runner{
     if(this.dead)return;
     const n=clamp(this.lane+dir,0,2);
     if(n===this.lane){sound.bump();game.shake(.08);return}
-    this.prevLane=this.lane;this.lane=n;sound.lane();
+    this.prevLane=this.lane;this.lane=n;sound.lane(Math.sign(n-this.prevLane));
   }
   jump(){
     if(this.dead||game.power.jet>0)return;
-    if(this.grounded){this.vy=CFG.jumpV*(game.power.board>0?1.15:1);this.grounded=false;this.slideT=0;sound.jump();fx.emit(this.x,this.y+.1,0,8,this.skin.trail,{spread:1.2,up:1.5,life:.45})}
+    if(this.grounded){this.vy=CFG.jumpV*(game.power.board>0?1.15:1);this.grounded=false;this.slideT=0;sound.jump();if(++game.jumps%4===0||game.power.board>0)sound.woohoo();fx.emit(this.x,this.y+.1,0,8,this.skin.trail,{spread:1.2,up:1.5,life:.45})}
     else this.jumpBuf=.18;
   }
   slide(){
@@ -1473,7 +1622,8 @@ class Chaser{
     else if(state==='dying'||state==='over')targetZ=1.15;
     const rate=targetZ<this.z?(state==='dying'||state==='over'?3.5:2.8):.9;
     this.z=lerp(this.z,targetZ,Math.min(1,dt*rate));
-    if(state==='play'&&r.stumbleT>0&&!this.visibleBefore){this.visibleBefore=true;setTimeout(()=>sound.hey(),120)}
+    if(state==='play'&&r.stumbleT>0&&!this.visibleBefore){this.visibleBefore=true;setTimeout(()=>sound.hey(clamp(this.x/4,-.8,.8)),120)}
+    if(r.stumbleT<=0&&this.visibleBefore&&state==='play')sound.huh(clamp(this.x/4,-.8,.8)); // the kid got away
     if(r.stumbleT<=0)this.visibleBefore=false;
     this.side=r.lane===2?-1:1;
     const offset=(state==='dying'||state==='over')?.55*this.side:(state==='menu'?.9:1.05*this.side);
@@ -1484,12 +1634,17 @@ class Chaser{
     if(this.vy||this.y>0){this.vy-=CFG.gravity*.85*dt;this.y=Math.max(0,this.y+this.vy*dt);if(this.y===0)this.vy=0}
     const stopped=(state==='dying'||state==='over')&&Math.abs(this.z-1.15)<.25;
     let face=Math.sin(time*4.5)>-.1?'shout':'angry';
+    const pan=clamp(this.x/4,-.8,.8),near=state!=='menu'&&this.z<6.5;
+    if(near&&face==='shout'&&this.lastFace==='angry'&&state==='play'&&r.stumbleT>0)sound.hey(pan); // his mouth opens: he shouts
+    this.lastFace=face;
     if(stopped){ // got you: reach for the collar, jhara raised
+      const sw=Math.sin(time*14);if(Math.sign(sw)!==Math.sign(this.lastSw||0)&&sw>0&&game.deadT<1.6)sound.swing(pan);this.lastSw=sw;
       const p=POSE.idle(time);Object.assign(p,{sR:2.75+Math.sin(time*14)*.35,eR:.45,sL:1.35,eL:.25,spread:.25,lean:.12,headX:.15,fist:.2});
       h.pose(p,Math.min(1,dt*8));face='shout';
       h.root.rotation.y=lerp(h.root.rotation.y,Math.atan2(-(r.x-this.x),-(0-this.z)),Math.min(1,dt*6));
     }else{
-      this.phase+=dt*(5+Math.min(speed,24)*.4);
+      const ph0=Math.sin(this.phase);this.phase+=dt*(5+Math.min(speed,24)*.4);
+      if(near&&this.y===0&&Math.sign(Math.sin(this.phase))!==Math.sign(ph0))sound.halwaiStep(pan,clamp(1-(this.z-1.5)/5,0,1));
       let p=POSE.run(this.phase,.9);Object.assign(p,{sR:2.25+Math.sin(this.phase*2)*.35,eR:.55,fist:.95,lean:-.28});p.hipY+=.02;
       if(this.y>0)p=Object.assign(POSE.mix(p,POSE.jump(),.75),{sR:2.6,eR:.4});
       h.pose(p,Math.min(1,dt*14));h.root.rotation.y=lerp(h.root.rotation.y,0,Math.min(1,dt*6));
@@ -1720,6 +1875,13 @@ const BUILD={
   double(){const g=new THREE.Group(),m=std(0xffffff,{map:TEX.double,emissive:0x553300});addBox(g,.62,.62,.62,m,0,0,0);return powerRing(g,0xff9f1c)},
   jetpack(){const j=makeJetpack();j.traverse(o=>{if(o.name==='flame')o.visible=false});j.scale.setScalar(.9);j.rotation.z=.25;const g=new THREE.Group();g.add(j);return powerRing(g,0xff7a00)},
   board(){const b=makeBoard();b.getObjectByName('halo').visible=false;b.scale.setScalar(.48);b.rotation.set(.9,0,.5);const g=new THREE.Group();g.add(b);return powerRing(g,0x35d0ba)},
+  diamond(){ // a brilliant-cut gem: a low crown on a deep pavilion
+    const g=new THREE.Group(),m=std(0xbff3ff,{emissive:0x1d6f96,emissiveIntensity:.9,metalness:.3,roughness:.08,flatShading:true});
+    const crown=new THREE.Mesh(new THREE.CylinderGeometry(.24,.42,.2,8),m);crown.position.y=.1;g.add(crown);
+    const pav=new THREE.Mesh(new THREE.ConeGeometry(.42,.52,8),m);pav.rotation.x=Math.PI;pav.position.y=-.26;g.add(pav);
+    const top=new THREE.Mesh(new THREE.CircleGeometry(.24,8),basic(0xeafcff));top.rotation.x=-Math.PI/2;top.position.y=.201;g.add(top);
+    g.rotation.x=.25;const r=powerRing(g,0x7bdff2);r.scale.setScalar(1.15);return r;
+  },
   shield(){const g=new THREE.Group();g.add(new THREE.Mesh(new THREE.IcosahedronGeometry(.4,0),std(0x2ec4b6,{emissive:0x0b5a54,flatShading:true,metalness:.4,roughness:.3})));return powerRing(g,0x2ec4b6)}
 };
 function powerRing(inner,color){
@@ -1747,12 +1909,105 @@ class Pool{
 const pools={};for(const k in BUILD)pools[k]=new Pool(BUILD[k]);
 
 /* =========================================================
+   Railway overbridge: a train crosses above the street now and then.
+   Every railway sound (announcement, crossing bell, horn, wheels,
+   rumble, brakes, station crowd) is driven by this object.
+   ========================================================= */
+const STATION={jaipur:['जयपुर जं.','JAIPUR JN.'],mumbai:['मुंबई सेंट्रल','MUMBAI CENTRAL'],varanasi:['वाराणसी जं.','VARANASI JN.'],shimla:['शिमला','SHIMLA']};
+class Railway{
+  constructor(){
+    const g=this.root=new THREE.Group();g.visible=false;scene.add(g);
+    const steel=std(0x56606c,{metalness:.55,roughness:.5}),dark=std(0x2c3138,{metalness:.4,roughness:.6}),conc=std(0x8a8580,{roughness:.9});
+    const Y=12;this.Y=Y;
+    addBox(g,170,1.1,4.2,steel,0,Y-.55,0).castShadow=true;           // deck
+    addBox(g,170,.35,4.6,dark,0,Y-1.25,0);                              // soffit girder
+    for(const z of [-2.05,2.05]){addBox(g,170,.12,.12,dark,0,Y+1.1,z);for(let x=-84;x<=84;x+=3)addBox(g,.1,1.1,.1,dark,x,Y+.55,z)} // railings
+    for(const z of [-.72,.72])addBox(g,170,.14,.12,std(0xb7bcc2,{metalness:.9,roughness:.25}),0,Y+.07,z); // rails
+    for(const x of [-6.3,6.3]){
+      addBox(g,1.1,Y-1.4,1.6,conc,x,(Y-1.4)/2,0).castShadow=true;
+      addBox(g,1.7,.5,2.2,conc,x,Y-1.55,0);
+    }
+    // crossing lamps on the piers
+    this.lamps=[];for(const x of [-6.3,6.3])for(const dx of [-.22,.22]){const m=basic(0x330000);const l=new THREE.Mesh(new THREE.CircleGeometry(.17,16),m);l.position.set(x+dx,3.4,.81);g.add(l);this.lamps.push(m)}
+    // the station board hangs under the deck, facing the runner
+    this.boardTex=null;this.board=new THREE.Mesh(new THREE.PlaneGeometry(6,1.5),lam(0xffffff));this.board.position.set(0,Y-2.4,2.32);g.add(this.board);
+    for(const x of [-2.6,2.6])addBox(g,.08,1,.08,dark,x,Y-1.55,2.32);
+    // the train: engine plus five coaches, running along +x
+    this.train=new THREE.Group();this.train.position.y=Y+.2;g.add(this.train);
+    const winTex=canvasTex(256,64,(c,w,h)=>{c.fillStyle='#2f4f9a';c.fillRect(0,0,w,h);c.fillStyle='#f1e3b5';c.fillRect(0,40,w,7);
+      for(let x=10;x<w-20;x+=30){c.fillStyle='#1a2233';c.fillRect(x,12,20,20);c.fillStyle='#ffe9a8';c.globalAlpha=.55;c.fillRect(x+2,14,16,16);c.globalAlpha=1}});
+    const coachM=[std(0x2f4f9a,{roughness:.55}),std(0xffffff,{map:winTex,roughness:.55,emissive:0x221a00,emissiveMap:winTex,emissiveIntensity:.25})];
+    const roofM=std(0x9aa3ad,{metalness:.3,roughness:.5}),bogie=dark;
+    this.len=0;
+    const L=10.2,gap=.5;
+    for(let i=0;i<5;i++){
+      const c=new THREE.Group(),x=-i*(L+gap)-12.4;
+      const body=new THREE.Mesh(new THREE.BoxGeometry(L,2.7,2.7),[coachM[0],coachM[0],coachM[0],coachM[0],coachM[1],coachM[1]]);body.position.y=1.85;c.add(body);
+      addBox(c,L-.3,.3,2.4,roofM,0,3.3,0);
+      for(const bx of [-L/2+1.6,L/2-1.6])addBox(c,1.8,.5,2.2,bogie,bx,.35,0);
+      c.position.x=x;this.train.add(c);
+    }
+    const eng=new THREE.Group(),red=std(0xb8321f,{roughness:.45,metalness:.2}),cream=std(0xf1e3b5,{roughness:.5});
+    addBox(eng,12,2.9,2.8,red,0,1.95,0);addBox(eng,12.05,.35,2.85,cream,0,1.5,0);addBox(eng,11.6,.3,2.5,roofM,0,3.55,0);
+    const nose=addBox(eng,.4,1.6,2.6,cream,6.1,2.6,0);
+    for(const z of [-.7,.7]){const w=new THREE.Mesh(new THREE.PlaneGeometry(.9,.7),std(0x1a2a3a,{metalness:.6,roughness:.15}));w.position.set(6.31,2.95,z);w.rotation.y=Math.PI/2;eng.add(w)}
+    const head=new THREE.Mesh(new THREE.CircleGeometry(.22,16),basic(0xfff3c0));head.position.set(6.32,3.7,0);head.rotation.y=Math.PI/2;eng.add(head);glowDot(eng,6.6,3.7,0,0xfff0b0,2.6);
+    for(const bx of [-3.5,3.5])addBox(eng,2.4,.55,2.3,bogie,bx,.35,0);
+    eng.position.x=0;this.train.add(eng);
+    this.head=6.3;this.tail=-(5*(L+gap))-12.4+L/2;   // x extent in train space
+    this.joints=[];for(let i=0;i<=5;i++)this.joints.push(-i*(L+gap)-6.15);
+    this.reset();
+  }
+  reset(){
+    this.active=false;this.root.visible=false;this.go=false;this.vT=34;this.braked=false;this.horned=0;this.bellT=0;this.passed=false;this.crowd=false;
+    sound.trainBed(false);sound.loop('station',false);
+  }
+  begin(){
+    const S=STATION[CITY.id]||STATION.jaipur;
+    if(this.boardTex)this.boardTex.dispose();
+    this.boardTex=canvasTex(512,128,(c,w,h)=>{c.fillStyle='#ffd21f';c.fillRect(0,0,w,h);c.strokeStyle='#111';c.lineWidth=8;c.strokeRect(4,4,w-8,h-8);
+      c.fillStyle='#111';c.textAlign='center';c.font='bold 46px "Noto Sans Devanagari",sans-serif';c.fillText(S[0],w/2,56);c.font='bold 36px sans-serif';c.fillText(S[1],w/2,104)});
+    this.board.material.map=this.boardTex;this.board.material.needsUpdate=true;
+    this.reset();this.active=true;this.root.visible=true;this.root.position.z=-205;this.train.position.x=-150;
+    sound.announce(); // the station speaker comes first
+  }
+  // where along x the train is nearest the street, and how loud it should be
+  near(){const hx=this.train.position.x+this.head,tx=this.train.position.x+this.tail,nx=clamp(0,tx,hx);
+    const d=Math.hypot(nx,this.root.position.z,this.Y-2);return {hx,tx,nx,d,vol:Math.pow(clamp(1-d/150,0,1),1.6),pan:clamp(nx/35,-1,1)}}
+  update(dt,dz){
+    if(!this.active)return;
+    const z=this.root.position.z+=dz;
+    if(!this.go&&z>-25-game.speed*(150/this.vT)){this.go=true;sound.trainBed(true)}
+    if(this.go){
+      this.train.position.x+=this.vT*dt;
+      const n=this.near();
+      sound.trainMix(n.vol,n.pan);
+      if(this.horned===0){this.horned=1;sound.trainHorn(Math.max(.35,n.vol),n.pan)}
+      if(this.horned===1&&n.hx>-45){this.horned=2;sound.trainHorn(Math.max(.5,n.vol),n.pan)}
+      // dhak-dhak: every coach joint that rolls past x=0, louder as it nears
+      const px=this.train.position.x-this.vT*dt;
+      for(const j of this.joints)if(px+j<0&&this.train.position.x+j>=0)sound.wheels(Math.max(.25,n.vol),n.pan);
+      if(n.nx<0||n.nx>0){this.wheelT=(this.wheelT||0)-dt;if(this.wheelT<=0&&n.vol>.08){this.wheelT=10.7/this.vT;sound.wheels(n.vol*.7,n.pan)}}
+      if(!this.braked&&n.hx>40){this.braked=true;sound.brake(Math.max(.4,n.vol),.85)} // pulling into the station
+      if(this.braked)this.vT=Math.max(16,this.vT-dt*5);
+      if(!this.passed&&n.tx>0)this.passed=true;
+    }
+    // crossing bell and lamps until the last coach is clear
+    const ringing=!this.passed&&z>-170;
+    if(ringing){this.bellT-=dt;if(this.bellT<=0){this.bellT=.62;sound.crossingBell(clamp(1-Math.abs(z)/170,.15,1))}}
+    const on=ringing&&(game.time*2.6%1)<.5;this.lamps.forEach((m,i)=>m.color.setHex(ringing&&((i%2===0)===on)?0xff2a1a:0x330000));
+    const crowd=z>-130&&z<15;if(crowd!==this.crowd){this.crowd=crowd;sound.loop('station',crowd)}
+    if(z>60||this.train.position.x+this.tail>170)this.reset();
+  }
+}
+const railway=new Railway();
+/* =========================================================
    Game
    ========================================================= */
 const game={
   state:'menu',speed:7,dist:0,score:0,coins:0,streak:0,lastCoin:0,time:0,introT:1,
   obstacles:[],items:[],nextRowZ:-60,power:{magnet:0,double:0,shield:false,jet:0,board:0},
-  shakeAmt:0,deadT:0,best:store.get('best',0),bank:store.get('bank',0),lastHud:'',caughtBy:'',
+  shakeAmt:0,deadT:0,best:store.get('best',0),bank:store.get('bank',0),gems:store.get('gems',0),runGems:0,revives:0,offering:false,offerT:0,nextDiamond:100,jumps:0,lastMult:1,bestCheered:false,railNext:400,lastHud:'',caughtBy:'',
   owned:store.get('owned',['chotu']),shopOpen:false,preview:null,thumbs:null,fwT:2,boltT:4,
   cities:store.get('cities',['jaipur']),citiesOpen:false,cityPreview:null,posters:null,newCity:null,
   look:new V3(0,1,0),
@@ -1766,16 +2021,16 @@ const game={
   clear(){
     for(const o of this.obstacles)pools[o.type].put(o.mesh);
     for(const it of this.items)pools[it.kind].put(it.mesh);
-    this.obstacles=[];this.items=[];sound.loopsOff();
+    this.obstacles=[];this.items=[];sound.loopsOff();railway.reset();this.offering=false;
   },
   start(){
-    sound.init();sound.startMusic();sound.click();
+    sound.init();sound.hush();sound.restart();sound.startMusic();sound.setIntensity(0);
     this.clear();runner.reset();chaser.reset();
-    Object.assign(this,{state:'play',speed:CFG.startSpeed+CITY.speedBonus,newCity:null,citiesOpen:false,shopOpen:false,dist:0,score:0,coins:0,streak:0,time:0,deadT:0,introT:0,caughtBy:'',power:{magnet:0,double:0,shield:false,jet:0,board:0}});
+    Object.assign(this,{state:'play',speed:CFG.startSpeed+CITY.speedBonus,newCity:null,citiesOpen:false,shopOpen:false,dist:0,score:0,coins:0,streak:0,time:0,deadT:0,introT:0,caughtBy:'',runGems:0,revives:0,offering:false,nextDiamond:100,jumps:0,lastMult:1,bestCheered:false,railNext:rand(320,420),power:{magnet:0,double:0,shield:false,jet:0,board:0}});
     this.nextRowZ=-70;
     while(this.nextRowZ>CFG.spawnZ)this.nextRowZ-=this.spawnRow(this.nextRowZ);
     $('ov').hidden=true;$('hud').hidden=false;canvas.focus();
-    setTimeout(()=>sound.hey(),350);
+    setTimeout(()=>sound.hey(.25),350);
     setTimeout(()=>{if(this.state==='play')this.popup(CITY.name+' · '+CITY.title)},900);
   },
   spawnRow(z){
@@ -1792,9 +2047,11 @@ const game={
       if((type==='barrier'||type===CITY.low)&&Math.random()<.4)this.coinArc(lane,z);
       if(type==='car'&&Math.random()<.35)for(let k=0;k<3;k++)this.addItem('coin',lane,z-1-k*1.3,2.1);
     }
-    const free=lanes.slice(n);
+    const free=lanes.slice(n),rowDist=this.dist-z;let gem=-1;
+    if(free.length&&rowDist>=this.nextDiamond){gem=free[0];this.addItem('diamond',gem,z-4,1.3);this.nextDiamond+=100}
     free.forEach((lane,i)=>{
-      if(i===0&&Math.random()<.085&&!this.items.some(it=>it.kind!=='coin')){
+      if(lane===gem)return;
+      if(i===0&&Math.random()<.085&&!this.items.some(it=>it.kind!=='coin'&&it.kind!=='diamond')){
         const opts=['magnet','double','shield','magnet','double','board','board'];if(this.power.jet<=0&&this.dist>150)opts.push('jetpack','jetpack');
         this.addItem(pick(opts),lane,z-6,1.25);
       }
@@ -1837,6 +2094,7 @@ const game={
     else if(this.state==='menu')this.speed=lerp(this.speed,8,dt);
     const dz=this.speed*dt;
     street.update(dz,dt);
+    railway.update(dt,dz);
     weather.update(dt,dz,this.time);
 
     if(this.state==='play'){
@@ -1846,6 +2104,11 @@ const game={
       if(this.power.jet>0){this.power.jet-=dt;if(this.power.jet<=0)this.endJet()}
       if(this.power.board>0){this.power.board-=dt;if(this.power.board<=0){this.power.board=0;sound.loop('board',false);this.popup('Hoverboard ran out')}}
       this.nextRowZ+=dz;while(this.nextRowZ>CFG.spawnZ)this.nextRowZ-=this.spawnRow(this.nextRowZ);
+      sound.setIntensity(this.dist<120?0:this.dist<600?1:this.dist<1500?2:3);
+      const lm=Math.min(6,1+Math.floor(this.dist/800));
+      if(lm>this.lastMult){this.lastMult=lm;sound.multiplier();this.popup('Multiplier ×'+lm+'!')}
+      if(!this.bestCheered&&this.best>0&&this.score>this.best){this.bestCheered=true;sound.highScore();this.popup('New high score!');fx.emit(runner.x,1.6,0,50,0xffd23f,{spread:3,up:4,life:.9})}
+      if(this.dist>=this.railNext&&!railway.active){railway.begin();this.railNext=this.dist+rand(650,950)}
       const nc=this.nextCity();
       if(nc&&this.dist>=nc.unlock.dist){
         this.cities.push(nc.id);store.set('cities',this.cities);this.newCity=nc;
@@ -1858,7 +2121,10 @@ const game={
       runner.ground=this.supportY();
       runner.physics(dt,runner.ground);
       if(this.state==='play')this.collide();
-      if(this.state==='dying'){this.deadT+=dt;if(this.deadT>2.1)this.gameOver()}
+      if(this.state==='dying'){
+        if(this.offering){this.offerT-=dt;const b=$('offerBar');if(b)b.style.width=Math.max(0,this.offerT/CFG.offerTime*100)+'%';if(this.offerT<=0)this.gameOver()}
+        else{this.deadT+=dt;if(this.deadT>1.7){if(this.revives<3&&this.gems>=this.revives+1)this.offerRevive();else this.gameOver()}}
+      }
     }
     runner.animate(dt,this.speed,this.time,this.state==='menu'?'menu':'play');
     chaser.update(dt,this.speed,this.time,this.state,runner);
@@ -1904,12 +2170,17 @@ const game={
           const gap=p.d/2+o.d/2+.6;
           if(Math.abs(p.z-o.z)<gap){o.z=p.z>o.z?p.z-gap:p.z+gap;o.vz=0}
         }
-        if(!o.honked&&o.vz>0&&o.z>-50){o.honked=true;o.type==='bus'?sound.busHorn():sound.horn()}
+        if(!o.honked&&o.vz>0&&o.z>-50){o.honked=true;const pn=clamp((o.x-runner.x)/4,-.8,.8);o.type==='bus'?sound.busHorn(pn):sound.horn(pn)}
         o.mesh.position.y=Math.abs(Math.sin(this.time*28+o.x))*.025;
         const spin=(o.vz)*dt;for(const w of o.mesh.userData.wheels||[])w.w.rotation.x+=spin/w.r*(o.vz<0?-1:1);
       }
-      if(o.vehicle&&!o.passed&&o.z-o.d/2>0&&this.state==='play'){
-        o.passed=true;if(Math.abs(o.x-runner.x)<3&&Math.abs(o.x-runner.x)>1&&(o.vz||o.type==='bus'))sound.whoosh();
+      if(!o.passed&&o.z-o.d/2>0&&this.state==='play'){
+        o.passed=true;const dx=o.x-runner.x,pn=clamp(dx/3,-.9,.9);
+        if(o.vehicle&&Math.abs(dx)<3&&Math.abs(dx)>1&&(o.vz||o.type==='bus')){sound.whoosh(pn);if(o.vz>0)sound.oh(pn)} // a moving vehicle brushed past
+        else if(!o.hit&&Math.abs(dx)<1&&runner.invT<=0&&this.power.jet<=0){ // cleared it by a whisker
+          if(o.yMin===0&&!o.roof&&runner.y>0&&runner.y-o.yMax<.45)sound.oh(0);
+          else if(o.yMin>0&&runner.sliding)sound.oh(0);
+        }
       }
       o.mesh.position.z=o.z;
     }
@@ -1940,10 +2211,15 @@ const game={
         if(it.kind==='coin'){
           this.streak=this.time-this.lastCoin<.7?this.streak+1:0;this.lastCoin=this.time;
           this.coins++;this.score+=10*this.multiplier();sound.coin(this.streak);
+          if(this.streak===10||this.streak===25){sound.combo();this.popup('Combo ×'+this.streak+'!')}
           fx.emit(it.x,it.y,it.z,7,0xffc93c,{spread:1.6,up:2.5,life:.45});
           const s=$('score');s.classList.add('bump');clearTimeout(this.bumpT);this.bumpT=setTimeout(()=>s.classList.remove('bump'),110);
+        }else if(it.kind==='diamond'){
+          this.gems++;this.runGems++;store.set('gems',this.gems);sound.diamond();this.flash('#bff3ff',.3);
+          fx.emit(it.x,it.y,it.z,50,0x7bdff2,{spread:3,up:4,life:.9});fx.emit(it.x,it.y,it.z,20,0xffffff,{spread:2,up:3,life:.6});
+          this.popup('Diamond! You have '+this.gems);
         }else{
-          sound.power();this.flash('#ffffff',.35);
+          sound.power(it.kind);this.flash('#ffffff',.35);
           const col={magnet:0xe4473b,double:0xff9f1c,shield:0x2ec4b6,jetpack:0xff7a00,board:0x35d0ba}[it.kind];
           fx.emit(it.x,it.y,it.z,40,col,{spread:3,up:4,life:.8});
           if(it.kind==='magnet'){this.power.magnet=CFG.magnetTime;this.popup('Magnet!')}
@@ -1988,17 +2264,44 @@ const game={
     fx.emit(r.x,.4,0,60,0x35f0ff,{spread:4,up:3,life:.8});fx.emit(r.x,.4,0,30,0xff4f8b,{spread:3,up:2.5,life:.7});this.popup('Hoverboard smashed! You\'re safe');
   },
   crash(o,byChaser){
-    const r=runner;
+    const r=runner;if(this.state!=='play')return;
     if(r.invT>0){o.hit=true;return}
     if(this.power.board>0){this.breakBoard(o);return}
     if(this.power.shield){this.power.shield=false;o.hit=true;r.invT=1.3;sound.shieldBreak();this.shake(.35);this.flash('#2ec4b6',.45);fx.emit(r.x,1,0,50,0x2ec4b6,{spread:4,up:3,life:.8});this.popup('Shield saved you');return}
-    o.hit=true;r.dead=true;this.state='dying';sound.loopsOff();$('warn').hidden=true;this.deadT=0;sound.crash();sound.stopMusic();
+    o.hit=true;r.dead=true;this.state='dying';sound.loopsOff();$('warn').hidden=true;this.deadT=0;sound.crash();sound.stopMusic(true);
     if(!this.caughtBy)this.caughtBy=o.type;
-    setTimeout(()=>sound.caught(),700);
+    setTimeout(()=>{if(this.state==='dying')sound.caught()},700);
     if(o.type==='cow')setTimeout(()=>sound.moo(),250);
     if(o.type==='snowman')fx.emit(o.x,1,o.z,60,0xffffff,{spread:3,up:3,life:1});
     fx.emit(r.x,1,0,40,0xffd0a0,{spread:4,up:4,life:.9});
     this.shake(.8);this.flash('#ff4d4d',.5);
+  },
+  offerRevive(){
+    const cost=this.revives+1;this.offering=true;this.offerT=CFG.offerTime;sound.offer();
+    $('ov').className='ov mid';$('card').className='card revive';
+    $('card').innerHTML=`<h2>Keep running?</h2>
+      <p>Spend diamonds to shake off the halwai and carry on.</p>
+      <div class="price"><span class="gem"></span>${cost}</div>
+      <p class="lives">Continue ${cost} of 3 · You have ${this.gems} <span class="gem"></span></p>
+      <div class="bar"><i id="offerBar" style="width:100%"></i></div>
+      <button class="go" id="reviveBtn" type="button">Continue</button><br>
+      <button class="ghost" id="skipBtn" type="button">No thanks</button>`;
+    $('ov').hidden=false;$('hud').hidden=true;
+    $('reviveBtn').onclick=()=>this.revive();$('skipBtn').onclick=()=>{sound.click();this.gameOver()};
+    $('reviveBtn').focus();
+  },
+  revive(){
+    if(!this.offering)return;
+    const cost=this.revives+1;if(this.gems<cost)return;
+    this.gems-=cost;store.set('gems',this.gems);this.revives++;this.offering=false;
+    for(let i=this.obstacles.length-1;i>=0;i--){const o=this.obstacles[i];if(o.z>-45){pools[o.type].put(o.mesh);this.obstacles.splice(i,1)}}
+    const r=runner;Object.assign(r,{dead:false,deadT:0,vy:0,stumbleT:0,sideGrace:0,invT:2.6,slideT:0,landT:0});
+    if(this.power.jet>0)sound.loop('jet',true);
+    chaser.z=8;chaser.y=0;chaser.vy=0;chaser.jumpQ=-1;
+    this.state='play';this.caughtBy='';this.lastHud='';
+    $('ov').hidden=true;$('hud').hidden=false;canvas.focus();
+    sound.revive();sound.startMusic();sound.huh(chaser.x/4);
+    fx.emit(r.x,1,0,70,0x7bdff2,{spread:4,up:4,life:1});this.flash('#bff3ff',.5);this.popup('Back in the race! '+(3-this.revives)+' continue'+(this.revives===2?'':'s')+' left');
   },
   updateCamera(dt){
     const r=runner,narrow=camera.aspect<.8;
@@ -2030,9 +2333,9 @@ const game={
   hud(){
     const sc=Math.floor(this.score).toLocaleString('en-IN'),m=this.multiplier(),p=this.power;
     const nc=this.nextCity(),goal=nc?Math.max(0,Math.ceil((nc.unlock.dist-this.dist)/10)*10):-1;
-    const key=sc+'|'+this.coins+'|'+m+'|'+p.magnet.toFixed(1)+'|'+p.double.toFixed(1)+'|'+p.shield+'|'+p.jet.toFixed(1)+'|'+p.board.toFixed(1)+'|'+(runner.stumbleT>0)+'|'+goal;
+    const key=sc+'|'+this.coins+'|'+this.gems+'|'+m+'|'+p.magnet.toFixed(1)+'|'+p.double.toFixed(1)+'|'+p.shield+'|'+p.jet.toFixed(1)+'|'+p.board.toFixed(1)+'|'+(runner.stumbleT>0)+'|'+goal;
     if(key===this.lastHud)return;this.lastHud=key;
-    $('score').textContent=sc;$('coins').textContent=this.coins;$('mult').textContent='×'+m;
+    $('score').textContent=sc;$('coins').textContent=this.coins;$('gems').textContent=this.gems;$('mult').textContent='×'+m;
     const chips=[];
     if(p.magnet>0)chips.push(['Magnet','#e4473b',p.magnet/CFG.magnetTime]);
     if(p.double>0)chips.push(['2× points','#ff9f1c',p.double/CFG.doubleTime]);
@@ -2044,7 +2347,7 @@ const game={
     $('warn').hidden=!(runner.stumbleT>0);
   },
   gameOver(){
-    this.state='over';
+    this.state='over';this.offering=false;sound.gameOver();sound.hush();
     const score=Math.floor(this.score),isBest=score>this.best,dk='dist-'+CITY.id,far=Math.floor(this.dist);
     if(isBest){this.best=score;store.set('best',score)}
     if(far>store.get(dk,0))store.set(dk,far);
@@ -2056,11 +2359,13 @@ const game={
       <p class="cityline">${CITY.name} · ${CITY.title}</p>
       ${this.newCity?`<p class="unl">New city unlocked: <b>${this.newCity.name}</b></p>`:''}
       <p>${why} ${isBest?'<span class="new">New best score.</span>':'Best so far: '+this.best.toLocaleString('en-IN')+'.'}</p>
-      <div class="stats">
+      <div class="stats six">
         <div><b>${score.toLocaleString('en-IN')}</b><span>Score</span></div>
         <div><b>${this.coins}</b><span>Coins</span></div>
+        <div><b>${this.runGems}</b><span>Diamonds (${this.gems} banked)</span></div>
         <div><b>${Math.floor(this.dist).toLocaleString('en-IN')} m</b><span>Distance</span></div>
         <div><b>×${Math.min(6,1+Math.floor(this.dist/800))}</b><span>Top multiplier</span></div>
+        <div><b>${this.revives} / 3</b><span>Continues used</span></div>
       </div>
       <button class="go" id="againBtn" type="button">Run again</button><br>
       <button class="ghost alt" id="cityBtn2" type="button">Cities</button><button class="ghost alt" id="shopBtn2" type="button">Characters</button><button class="ghost" id="menuBtn" type="button">Main menu</button>`;
@@ -2078,9 +2383,11 @@ const game={
     $('card').innerHTML=`<h2>Jalebi Dash</h2><p>Outrun the halwai across four cities of India.</p>
       <p class="cityline">City: <b>${CITY.name}</b> · ${CITY.title}</p>
       <div class="stats"><div><b>${this.best.toLocaleString('en-IN')}</b><span>Best score</span></div><div><b>${this.bank.toLocaleString('en-IN')}</b><span>Coins banked</span></div></div>
+      <p class="gemline"><span class="gem"></span><b>${this.gems}</b> · A diamond every 100 m. Caught? Continue for 1, then 2, then 3.</p>
       <button class="go" id="playBtn" type="button">Run</button><br>
       <button class="ghost alt" id="cityBtn" type="button">Cities ${this.cities.length}/${CITIES.length}</button><button class="ghost alt" id="shopBtn" type="button">Characters</button>
       <p class="hint">Arrow keys or WASD. On a phone, swipe.</p>`;
+    $('card').insertAdjacentHTML('beforeend',audioPanel());bindAudioPanel();
     $('ov').hidden=false;$('playBtn').onclick=()=>this.start();$('shopBtn').onclick=()=>this.openShop();$('cityBtn').onclick=()=>this.openCities();$('playBtn').focus();
   },
   openShop(){
@@ -2152,9 +2459,9 @@ const game={
     if(this.state==='play'){
       this.state='paused';sound.suspend();
       $('ov').className='ov mid';
-      $('card').innerHTML=`<h2>Paused</h2><p>The halwai is catching his breath too.</p><button class="go" id="resBtn" type="button">Resume</button><br><button class="ghost" id="quitBtn" type="button">Quit run</button>`;
+      $('card').innerHTML=`<h2>Paused</h2><p>The halwai is catching his breath too.</p><button class="go" id="resBtn" type="button">Resume</button><br><button class="ghost" id="quitBtn" type="button">Quit run</button>`+audioPanel();bindAudioPanel();
       $('ov').hidden=false;$('resBtn').onclick=()=>this.pause();
-      $('quitBtn').onclick=()=>{sound.resume();sound.stopMusic();sound.beds(0,0,55);$('hud').hidden=true;this.menu()};
+      $('quitBtn').onclick=()=>{sound.resume();sound.hush();sound.stopMusic();sound.beds(0,0,55);$('hud').hidden=true;this.menu()};
       $('resBtn').focus();
     }else if(this.state==='paused'){
       this.state='play';sound.resume();$('ov').hidden=true;canvas.focus();
@@ -2210,15 +2517,27 @@ canvas.addEventListener('pointermove',e=>{
 const endTouch=()=>{touch=null};
 canvas.addEventListener('pointerup',endTouch);canvas.addEventListener('pointercancel',endTouch);
 
+function audioPanel(){
+  return `<div class="audio"><label for="musVol">Music</label><input id="musVol" type="range" min="0" max="1" step="0.05" value="${sound.musVol}">
+    <label for="sfxVol">Effects</label><input id="sfxVol" type="range" min="0" max="1" step="0.05" value="${sound.sfxVol}"></div>`;
+}
+function bindAudioPanel(){
+  $('musVol').oninput=e=>{sound.init();sound.setMusVol(+e.target.value);if(!sound.musicOn){sound.setMusic(true);syncToggle($('musBtn'),true)}};
+  $('sfxVol').oninput=e=>{sound.init();sound.setSfxVol(+e.target.value);if(!sound.sfxOn){sound.setSfx(true);syncToggle($('sfxBtn'),true)}};
+  $('sfxVol').onchange=()=>sound.coin(0);
+}
+// browsers keep audio locked until the first tap or key press
+const unlockAudio=()=>{sound.init();if(sound.ctx&&sound.ctx.state==='running'){removeEventListener('pointerdown',unlockAudio,true);removeEventListener('keydown',unlockAudio,true)}};
+addEventListener('pointerdown',unlockAudio,true);addEventListener('keydown',unlockAudio,true);
 if(!store.get('welcome',false)){game.bank+=250;store.set('bank',game.bank);store.set('welcome',true)}
+const syncToggle=(btn,on)=>btn.setAttribute('aria-pressed',String(on));
 game.menuCard();
 $('pauseBtn').onclick=()=>game.pause();
-const syncToggle=(btn,on)=>btn.setAttribute('aria-pressed',String(on));
 syncToggle($('sfxBtn'),sound.sfxOn);syncToggle($('musBtn'),sound.musicOn);
 $('sfxBtn').onclick=()=>{sound.setSfx(!sound.sfxOn);syncToggle($('sfxBtn'),sound.sfxOn);sound.click();canvas.focus()};
 $('musBtn').onclick=()=>{sound.setMusic(!sound.musicOn);syncToggle($('musBtn'),sound.musicOn);canvas.focus()};
 $('hqBtn').onclick=()=>{HQ=!HQ;store.set('hq',HQ);applyQuality();canvas.focus()};
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&game.state==='play')game.pause()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&game.state==='play')game.pause();else if(document.hidden)sound.hush()});
 
 /* =========================================================
    Sizing and main loop
@@ -2240,7 +2559,7 @@ function frame(now){
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__game=game;window.__cam=camera;window.__chaser=chaser;window.__runner=runner; // for automated checks
+window.__game=game;window.__cam=camera;window.__chaser=chaser;window.__runner=runner;window.__sound=sound;window.__rail=railway; // for automated checks
 })();
 </script>
 </body>
