@@ -146,6 +146,8 @@ kbd{font:600 13px Inter,sans-serif;background:#0006;border:1px solid #fff3;borde
   <span style="--c:#e4473b">Magnet pulls in coins</span>
   <span style="--c:#ff9f1c">2× doubles every point</span>
   <span style="--c:#2ec4b6">Shield absorbs one crash</span>
+  <span style="--c:#ff7a00">Jetpack flies you over the traffic</span>
+  <span style="--c:#7b2cbf">Hoverboard: higher jumps and one free crash</span>
   <span style="--c:#fff4e6">Jump onto car roofs; buses and trucks must be steered round</span>
 </div>
 </main>
@@ -179,7 +181,7 @@ const V3=THREE.Vector3;
 const CFG={
   lane:2.4,startSpeed:15,maxSpeed:36,speedPerMeter:.0045,
   gravity:34,jumpV:11.5,dropV:-26,slideTime:.75,
-  spawnZ:-150,despawnZ:16,magnetTime:10,doubleTime:12,
+  spawnZ:-150,despawnZ:16,magnetTime:10,doubleTime:12,jetTime:7,jetY:6.5,boardTime:15,
   chaseFar:13,chaseNear:2.3
 };
 const LANES=[-CFG.lane,0,CFG.lane];
@@ -272,6 +274,21 @@ class Sound{
   stumble(){this.tone(220,.25,{type:'sawtooth',to:90,vol:.13});this.noise(.2,{freq:700,vol:.25})}
   crash(){this.noise(.8,{freq:2200,to:120,vol:.65});this.tone(110,.6,{to:35,vol:.55});this.tone(73,.4,{type:'square',to:40,vol:.12})}
   power(){[523,659,784,1047,1319].forEach((f,i)=>this.tone(f,.18,{type:'triangle',vol:.13,when:this.now()+i*.055}))}
+  loop(kind,on){ // continuous jet roar / hoverboard hum
+    if(!this.ctx)return;this.loops=this.loops||{};const c=this.ctx,t=c.currentTime;
+    if(on&&!this.loops[kind]){
+      const src=c.createBufferSource();src.buffer=this.noiseBuf;src.loop=true;const f=c.createBiquadFilter(),g=c.createGain();g.gain.value=0;
+      if(kind==='jet'){f.type='lowpass';f.frequency.value=900;g.gain.setTargetAtTime(.3,t,.15)}else{f.type='bandpass';f.frequency.value=2600;f.Q.value=5;g.gain.setTargetAtTime(.07,t,.15)}
+      src.connect(f).connect(g).connect(this.sfx);src.start();
+      const osc=c.createOscillator();osc.type=kind==='jet'?'sawtooth':'sine';osc.frequency.value=kind==='jet'?70:190;
+      const og=c.createGain();og.gain.value=kind==='jet'?.05:.12;osc.connect(og).connect(g);osc.start();
+      this.loops[kind]={src,g,osc};
+    }else if(!on&&this.loops[kind]){const L=this.loops[kind];L.g.gain.setTargetAtTime(0,t,.1);L.src.stop(t+.5);L.osc.stop(t+.5);delete this.loops[kind]}
+  }
+  loopsOff(){this.loop('jet',false);this.loop('board',false)}
+  jetStart(){this.noise(.7,{filter:'bandpass',freq:300,to:2600,q:1,vol:.45});this.tone(180,.6,{type:'sawtooth',to:640,vol:.08})}
+  boardOn(){[392,523,659,880].forEach((f,i)=>this.tone(f,.2,{type:'sine',vol:.12,when:this.now()+i*.05}))}
+  boardBreak(){this.noise(.5,{filter:'highpass',freq:1400,vol:.38});this.tone(620,.4,{type:'square',to:110,vol:.1})}
   shieldBreak(){this.noise(.4,{filter:'highpass',freq:3000,vol:.35});this.tone(880,.3,{type:'triangle',to:220,vol:.18})}
   horn(){const t=this.now();[0,.24].forEach(d=>{this.tone(415,.17,{type:'square',vol:.055,when:t+d});this.tone(523,.17,{type:'square',vol:.045,when:t+d})})}
   busHorn(){const t=this.now();this.tone(196,.55,{type:'sawtooth',vol:.06,when:t});this.tone(247,.55,{type:'sawtooth',vol:.05,when:t})}
@@ -1148,6 +1165,7 @@ class Humanoid{
     const P=this.p;for(const key in t)P[key]=P[key]==null?t[key]:lerp(P[key],t[key],k);
     this.thigh[0].rotation.x=P.tL;this.thigh[1].rotation.x=P.tR;
     this.knee[0].rotation.x=P.kL;this.knee[1].rotation.x=P.kR;
+    this.thigh[0].rotation.z=-P.straddle;this.thigh[1].rotation.z=P.straddle;
     this.arm[0].rotation.x=P.sL;this.arm[1].rotation.x=P.sR;
     this.arm[0].rotation.z=-P.spread;this.arm[1].rotation.z=P.spread;
     this.elbow[0].rotation.x=P.eL;this.elbow[1].rotation.x=P.eR;
@@ -1159,7 +1177,7 @@ class Humanoid{
     this.thumb.forEach((th,i)=>{const s=i?1:-1;th.rotation.z=s*(.35+P.fist*.5)});
   }
 }
-const POSE_BASE={tL:0,tR:0,kL:0,kR:0,sL:0,sR:0,eL:.3,eR:.3,lean:0,twist:0,bodyX:0,bodyY:0,hipY:0,spread:.1,roll:0,headX:0,headY:0,fist:.45,sq:1};
+const POSE_BASE={tL:0,tR:0,kL:0,kR:0,sL:0,sR:0,eL:.3,eR:.3,lean:0,twist:0,bodyX:0,bodyY:0,hipY:0,spread:.1,roll:0,headX:0,headY:0,fist:.45,sq:1,straddle:0};
 const POSE={
   run(ph,amp=1){const s=Math.sin(ph),c=Math.cos(ph);return{tL:s*.95*amp,tR:-s*.95*amp,kL:-(.2+Math.max(0,c)*1.45)*amp,kR:-(.2+Math.max(0,-c)*1.45)*amp,sL:-s*.9*amp,sR:s*.9*amp,eL:1.15+Math.max(0,s)*.35,eR:1.15+Math.max(0,-s)*.35,lean:-.22,twist:s*.18,bodyX:0,bodyY:0,hipY:Math.abs(c)*.08-.03,spread:.1,headX:.08+Math.abs(c)*.05,fist:.9}},
   jump(){return{tL:1.2,kL:-1.7,tR:-.3,kR:-.85,sL:2.6,sR:2.1,eL:.35,eR:.7,lean:-.14,twist:0,bodyX:0,bodyY:0,hipY:0,spread:.3,headX:-.12,fist:.15,sq:1.04}},
@@ -1169,6 +1187,8 @@ const POSE={
   hit(){return{tL:-.35,kL:-.4,tR:.55,kR:-.9,sL:2.7,sR:-.7,eL:.4,eR:1.3,lean:.35,twist:.35,spread:.95,headX:-.25,headY:.3,fist:0}},
   down(){return{tL:.5,kL:-.5,tR:.15,kR:-.2,sL:2.8,sR:2.5,eL:.2,eR:.3,lean:0,twist:0,bodyX:1.5,bodyY:.12,hipY:0,spread:.5,headX:-.5,fist:.1}},
   idle(t){return{tL:0,kL:-.05,tR:0,kR:-.05,sL:.1+Math.sin(t*1.6)*.03,sR:.1,eL:.35,eR:.35,lean:Math.sin(t*1.6)*.02,headY:Math.sin(t*.6)*.35,headX:Math.sin(t*.9)*.05,hipY:Math.sin(t*2)*.01,spread:.14,fist:.3}},
+  fly(t){return{tL:.3+Math.sin(t*9)*.08,kL:-.75,tR:-.1-Math.sin(t*9)*.08,kR:-.45,sL:.35,sR:.35,eL:1.2,eR:1.2,lean:-.1,bodyX:.55,spread:.45,headX:-.5,fist:.95}},
+  surf(t){return{tL:.2,kL:-.55,tR:.2,kR:-.55,straddle:.32,sL:.25+Math.sin(t*2)*.05,sR:.2,eL:.35,eR:.4,spread:1.15,lean:-.12,hipY:-.1+Math.sin(t*3)*.015,headY:1.0,headX:.05,fist:.15}},
   mix(a,b,t){const o=Object.assign({},POSE_BASE,a),bb=Object.assign({},POSE_BASE,b);for(const k in o)o[k]=lerp(o[k],bb[k],t);return o}
 };
 
@@ -1295,6 +1315,8 @@ class Runner{
     this.shadow.rotation.x=-Math.PI/2;this.shadow.position.y=.02;scene.add(this.shadow);
     this.bubble=new THREE.Mesh(new THREE.SphereGeometry(1.2,32,16),new THREE.MeshStandardMaterial({color:0x2ec4b6,emissive:0x2ec4b6,emissiveIntensity:.35,transparent:true,opacity:.22,depthWrite:false,roughness:.1,metalness:.3}));
     this.bubble.position.y=1;this.bubble.visible=false;
+    this.jetMesh=makeJetpack();this.jetMesh.position.set(0,.36,.4);
+    this.board=makeBoard();this.board.visible=false;scene.add(this.board);this.lift=0;
     this.setSkin(store.get('skin','chotu'));
     this.reset();
   }
@@ -1307,6 +1329,7 @@ class Runner{
   reset(){
     Object.assign(this,{lane:1,prevLane:1,x:0,y:0,vy:0,ground:0,grounded:true,slideT:0,dropToSlide:false,jumpBuf:0,phase:0,dead:false,deadT:0,stumbleT:0,sideGrace:0,invT:0,lastStep:0,landT:0,turn:0});
     if(this.h)this.h.p={};
+    if(this.jetMesh&&this.jetMesh.parent)this.jetMesh.parent.remove(this.jetMesh);if(this.board)this.board.visible=false;this.lift=0;
     this.group.visible=true;this.group.rotation.set(0,0,0);
   }
   get sliding(){return this.slideT>0}
@@ -1318,12 +1341,12 @@ class Runner{
     this.prevLane=this.lane;this.lane=n;sound.lane();
   }
   jump(){
-    if(this.dead)return;
-    if(this.grounded){this.vy=CFG.jumpV;this.grounded=false;this.slideT=0;sound.jump();fx.emit(this.x,this.y+.1,0,8,this.skin.trail,{spread:1.2,up:1.5,life:.45})}
+    if(this.dead||game.power.jet>0)return;
+    if(this.grounded){this.vy=CFG.jumpV*(game.power.board>0?1.15:1);this.grounded=false;this.slideT=0;sound.jump();fx.emit(this.x,this.y+.1,0,8,this.skin.trail,{spread:1.2,up:1.5,life:.45})}
     else this.jumpBuf=.18;
   }
   slide(){
-    if(this.dead)return;
+    if(this.dead||game.power.jet>0)return;
     if(!this.grounded){this.vy=Math.min(this.vy,CFG.dropV);this.dropToSlide=true}
     else if(!this.sliding){this.slideT=CFG.slideTime;sound.slide()}
   }
@@ -1331,6 +1354,9 @@ class Runner{
     const tx=LANES[this.lane];
     this.x+=(tx-this.x)*Math.min(1,dt*16);
     for(const k of ['stumbleT','sideGrace','invT','jumpBuf'])this[k]=Math.max(0,this[k]-dt);
+    if(game.power.jet>0&&!this.dead){ // flying: climb to cruising height and hold it
+      this.grounded=false;this.vy=0;this.slideT=0;this.y=lerp(this.y,CFG.jetY,Math.min(1,dt*2.6));return;
+    }
     if(this.grounded&&this.y>ground+.02){this.grounded=false;this.vy=0}
     if(!this.grounded){
       this.vy-=CFG.gravity*dt;this.y+=this.vy*dt;
@@ -1349,9 +1375,16 @@ class Runner{
     const h=this.h,k=Math.min(1,dt*16),dx=LANES[this.lane]-this.x;
     let target,face='happy',blend=k;
     this.landT=Math.max(0,this.landT-dt);
+    const jet=game.power.jet>0&&!this.dead,surf=game.power.board>0&&!this.dead&&!this.sliding;
+    if(jet&&this.jetMesh.parent!==h.torso)h.torso.add(this.jetMesh);
+    if(!jet&&this.jetMesh.parent)this.jetMesh.parent.remove(this.jetMesh);
+    if(jet){this.jetMesh.traverse(o=>{if(o.name==='flame'){o.scale.set(1,.8+Math.random()*.45,1)}});
+      if(Math.random()<.9)for(const s of [-1,1])fx.emit(this.x+s*.17,this.y+.55,.5,1,pick([0xffb030,0xff6a00,0xfff0a0]),{spread:.25,up:-4,life:.32,grav:0,vz:7})}
     if(this.dead){ // knocked back, then down
       this.deadT+=dt;target=this.deadT<.32?POSE.hit():POSE.down();face='hurt';blend=Math.min(1,dt*(this.deadT<.32?14:6));
     }else if(mode==='idle'){target=POSE.idle(time);face='grin'}
+    else if(jet){target=POSE.fly(time);face='grin'}
+    else if(surf){target=POSE.surf(time);face=this.grounded?'grin':'happy';if(!this.grounded&&this.vy>0)target.kL=target.kR=-.9}
     else if(!this.grounded){ // tuck on the way up, open out on the way down
       const up=clamp(this.vy/CFG.jumpV,-1,1);
       target=POSE.mix(POSE.fall(),POSE.jump(),clamp(up*.8+.35,0,1));
@@ -1367,7 +1400,7 @@ class Runner{
     }
     if(!this.dead){
       // lane change: bank into the turn and lead with the shoulders
-      target.roll=clamp(-dx*.11,-.3,.3);target.twist=(target.twist||0)+clamp(dx*.14,-.35,.35);target.lean=(target.lean||0)-Math.min(.12,Math.abs(dx)*.05);
+      target.roll=clamp(-dx*(surf?.22:.11),-.4,.4);target.twist=(target.twist||0)+clamp(dx*.14,-.35,.35);target.lean=(target.lean||0)-Math.min(.12,Math.abs(dx)*.05);
       if(this.stumbleT>2.9){target=POSE.mix(target,POSE.hit(),.85);face='shock'}
       else if(this.stumbleT>0){face='shock';target.headY=(Math.sin(time*2.4)>-.2?1.05:0)*(chaser.x>this.x?-1:1);h.look.set(chaser.x>this.x?-1:1,0)}
       else h.look.set(Math.sin(time*.7)*.6,0);
@@ -1375,9 +1408,18 @@ class Runner{
     h.expr(face);h.tick(dt);
     h.pose(target,blend);
     h.root.rotation.z=0;
-    this.turn=lerp(this.turn,clamp(dx*-.12,-.3,.3),Math.min(1,dt*10));h.root.rotation.y=this.dead?0:this.turn;
+    this.turn=lerp(this.turn,clamp(dx*-.12,-.3,.3)+(surf?-1.05:0),Math.min(1,dt*10));h.root.rotation.y=this.dead?0:this.turn;
+    // the hoverboard rides under the feet, banking into lane changes
+    this.lift=lerp(this.lift,surf?.24:0,Math.min(1,dt*10));
+    this.board.visible=game.power.board>0&&!this.dead;
+    if(this.board.visible){
+      const bob=Math.sin(time*6)*.03;this.board.position.set(this.x,this.y+.12+bob,0);
+      this.board.rotation.set(this.grounded?0:-.12,0,clamp(dx*.18,-.35,.35));
+      this.board.getObjectByName('halo').material.opacity=this.grounded?.55:.3;
+      if(Math.random()<.35)fx.emit(this.x+rand(-.25,.25),this.y+.04,rand(-.7,.7),1,0x7ff8ff,{spread:.2,up:-.4,life:.3,grav:0,vz:5});
+    }
     if(h.scarf){h.scarf.rotation.x=-.25+Math.sin(time*14)*.15;h.scarf.rotation.y=Math.sin(time*7)*.25}
-    this.group.position.set(this.x,this.y,0);
+    this.group.position.set(this.x,this.y+this.lift,0);
     this.group.visible=!(this.invT>0&&Math.floor(this.invT*12)%2===0);
     this.shadow.position.set(this.x,this.ground+.03,0);const sc=clamp(1-(this.y-this.ground)*.25,.4,1);this.shadow.scale.set(sc,sc,sc);
   }
@@ -1529,6 +1571,38 @@ function wheel(g,r,width,x,y,z){
 function beam(g,z,width=1){const b=new THREE.Mesh(G.beam,MAT.beam);b.scale.x=width;b.position.set(0,.04,z+3);g.add(b);return b}
 function glowDot(g,x,y,z,color,s=.9){const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:GLOW,color,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));sp.scale.set(s,s,1);sp.position.set(x,y,z);g.add(sp)}
 
+/* ---------- jetpack and hoverboard ---------- */
+const BOARD_TEX=canvasTex(64,256,(g,w,h)=>{ // truck-art deck
+  const gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,'#ff4f8b');gr.addColorStop(.5,'#7b2cbf');gr.addColorStop(1,'#1d6fa3');g.fillStyle=gr;g.fillRect(0,0,w,h);
+  g.fillStyle='#ffd23f';for(let y=20;y<h-20;y+=26){g.beginPath();g.moveTo(8,y+10);g.lineTo(w/2,y);g.lineTo(w-8,y+10);g.lineTo(w-8,y+16);g.lineTo(w/2,y+6);g.lineTo(8,y+16);g.fill()}
+  for(const y of [18,h-18]){g.fillStyle='#ff9f1c';for(let i=0;i<8;i++){const a=i/8*Math.PI*2;g.beginPath();g.arc(w/2+Math.cos(a)*8,y+Math.sin(a)*8,5,0,7);g.fill()}g.fillStyle='#d62828';g.beginPath();g.arc(w/2,y,4,0,7);g.fill()}
+  g.strokeStyle='#fff4e6';g.lineWidth=4;g.strokeRect(3,3,w-6,h-6);
+});
+function makeBoard(){
+  const g=new THREE.Group();
+  const deck=new THREE.Mesh(roundedBox(.58,.07,1.65,.034),std(0xffffff,{map:BOARD_TEX,roughness:.4,metalness:.2}));deck.castShadow=true;g.add(deck);
+  const rail=new THREE.Mesh(roundedBox(.6,.025,1.67,.012),basic(0x35f0ff));rail.position.y=-.04;g.add(rail);
+  const pm=std(0x2a2f35,{metalness:.8,roughness:.3});
+  for(const z of [-.5,.5]){const pod=new THREE.Mesh(new THREE.CylinderGeometry(.11,.08,.06,18),pm);pod.position.set(0,-.07,z);g.add(pod);
+    const glow=new THREE.Mesh(new THREE.CircleGeometry(.09,18),basic(0x9ffcff));glow.rotation.x=Math.PI/2;glow.position.set(0,-.101,z);g.add(glow)}
+  const halo=new THREE.Mesh(new THREE.PlaneGeometry(1.4,2.4),new THREE.MeshBasicMaterial({map:GLOW,color:0x35f0ff,transparent:true,opacity:.55,blending:THREE.AdditiveBlending,depthWrite:false}));
+  halo.rotation.x=-Math.PI/2;halo.position.y=-.16;halo.name='halo';g.add(halo);
+  return g;
+}
+function makeJetpack(){
+  const g=new THREE.Group(),steel=std(0xdfe3e7,{metalness:.85,roughness:.25}),red=std(0xd62828,{metalness:.3,roughness:.4}),dark=std(0x2a2f35,{metalness:.7,roughness:.35});
+  const body=new THREE.Mesh(roundedBox(.2,.36,.14,.05),std(0xff9f1c,{roughness:.45}));body.position.z=-.02;g.add(body);
+  for(const s of [-1,1]){
+    const t=new THREE.Mesh(new THREE.CylinderGeometry(.1,.1,.46,20),steel);t.position.set(s*.15,0,0);g.add(t);
+    const cap=new THREE.Mesh(new THREE.SphereGeometry(.1,18,10,0,Math.PI*2,0,Math.PI/2),red);cap.position.set(s*.15,.23,0);g.add(cap);
+    const band=new THREE.Mesh(new THREE.TorusGeometry(.102,.014,6,20),red);band.rotation.x=Math.PI/2;band.position.set(s*.15,.06,0);g.add(band);
+    const noz=new THREE.Mesh(new THREE.CylinderGeometry(.06,.085,.1,16),dark);noz.position.set(s*.15,-.28,0);g.add(noz);
+    const fl=new THREE.Mesh(new THREE.ConeGeometry(.075,.5,14),new THREE.MeshBasicMaterial({color:0xffb030,transparent:true,opacity:.85,blending:THREE.AdditiveBlending,depthWrite:false}));
+    fl.rotation.x=Math.PI;fl.position.set(s*.15,-.58,0);fl.name='flame';g.add(fl);
+    const core=new THREE.Mesh(new THREE.ConeGeometry(.04,.28,10),basic(0xfff4c0));core.rotation.x=Math.PI;core.position.set(s*.15,-.46,0);core.name='flame';g.add(core);
+  }
+  return g;
+}
 const BUILD={
   barrier(){
     const g=new THREE.Group(),m=std(0xffffff,{map:TEX.barrier});
@@ -1644,6 +1718,8 @@ const BUILD={
     return powerRing(g,0xe4473b);
   },
   double(){const g=new THREE.Group(),m=std(0xffffff,{map:TEX.double,emissive:0x553300});addBox(g,.62,.62,.62,m,0,0,0);return powerRing(g,0xff9f1c)},
+  jetpack(){const j=makeJetpack();j.traverse(o=>{if(o.name==='flame')o.visible=false});j.scale.setScalar(.9);j.rotation.z=.25;const g=new THREE.Group();g.add(j);return powerRing(g,0xff7a00)},
+  board(){const b=makeBoard();b.getObjectByName('halo').visible=false;b.scale.setScalar(.48);b.rotation.set(.9,0,.5);const g=new THREE.Group();g.add(b);return powerRing(g,0x35d0ba)},
   shield(){const g=new THREE.Group();g.add(new THREE.Mesh(new THREE.IcosahedronGeometry(.4,0),std(0x2ec4b6,{emissive:0x0b5a54,flatShading:true,metalness:.4,roughness:.3})));return powerRing(g,0x2ec4b6)}
 };
 function powerRing(inner,color){
@@ -1675,7 +1751,7 @@ const pools={};for(const k in BUILD)pools[k]=new Pool(BUILD[k]);
    ========================================================= */
 const game={
   state:'menu',speed:7,dist:0,score:0,coins:0,streak:0,lastCoin:0,time:0,introT:1,
-  obstacles:[],items:[],nextRowZ:-60,power:{magnet:0,double:0,shield:false},
+  obstacles:[],items:[],nextRowZ:-60,power:{magnet:0,double:0,shield:false,jet:0,board:0},
   shakeAmt:0,deadT:0,best:store.get('best',0),bank:store.get('bank',0),lastHud:'',caughtBy:'',
   owned:store.get('owned',['chotu']),shopOpen:false,preview:null,thumbs:null,fwT:2,boltT:4,
   cities:store.get('cities',['jaipur']),citiesOpen:false,cityPreview:null,posters:null,newCity:null,
@@ -1690,12 +1766,12 @@ const game={
   clear(){
     for(const o of this.obstacles)pools[o.type].put(o.mesh);
     for(const it of this.items)pools[it.kind].put(it.mesh);
-    this.obstacles=[];this.items=[];
+    this.obstacles=[];this.items=[];sound.loopsOff();
   },
   start(){
     sound.init();sound.startMusic();sound.click();
     this.clear();runner.reset();chaser.reset();
-    Object.assign(this,{state:'play',speed:CFG.startSpeed+CITY.speedBonus,newCity:null,citiesOpen:false,shopOpen:false,dist:0,score:0,coins:0,streak:0,time:0,deadT:0,introT:0,caughtBy:'',power:{magnet:0,double:0,shield:false}});
+    Object.assign(this,{state:'play',speed:CFG.startSpeed+CITY.speedBonus,newCity:null,citiesOpen:false,shopOpen:false,dist:0,score:0,coins:0,streak:0,time:0,deadT:0,introT:0,caughtBy:'',power:{magnet:0,double:0,shield:false,jet:0,board:0}});
     this.nextRowZ=-70;
     while(this.nextRowZ>CFG.spawnZ)this.nextRowZ-=this.spawnRow(this.nextRowZ);
     $('ov').hidden=true;$('hud').hidden=false;canvas.focus();
@@ -1718,7 +1794,10 @@ const game={
     }
     const free=lanes.slice(n);
     free.forEach((lane,i)=>{
-      if(i===0&&Math.random()<.07&&!this.items.some(it=>it.kind!=='coin'))this.addItem(pick(['magnet','double','shield']),lane,z-6,1.25);
+      if(i===0&&Math.random()<.085&&!this.items.some(it=>it.kind!=='coin')){
+        const opts=['magnet','double','shield','magnet','double','board','board'];if(this.power.jet<=0&&this.dist>150)opts.push('jetpack','jetpack');
+        this.addItem(pick(opts),lane,z-6,1.25);
+      }
       else if(Math.random()<.55)for(let k=0;k<6;k++)this.addItem('coin',lane,z-2-k*2.4,.9);
     });
     return lerp(32,20,d)+(solid?8:0)+rand(0,6);
@@ -1764,6 +1843,8 @@ const game={
       this.introT=Math.min(1,this.introT+dt/1.6);
       this.dist+=dz;this.score+=dz*this.multiplier();
       this.power.magnet=Math.max(0,this.power.magnet-dt);this.power.double=Math.max(0,this.power.double-dt);
+      if(this.power.jet>0){this.power.jet-=dt;if(this.power.jet<=0)this.endJet()}
+      if(this.power.board>0){this.power.board-=dt;if(this.power.board<=0){this.power.board=0;sound.loop('board',false);this.popup('Hoverboard ran out')}}
       this.nextRowZ+=dz;while(this.nextRowZ>CFG.spawnZ)this.nextRowZ-=this.spawnRow(this.nextRowZ);
       const nc=this.nextCity();
       if(nc&&this.dist>=nc.unlock.dist){
@@ -1863,14 +1944,17 @@ const game={
           const s=$('score');s.classList.add('bump');clearTimeout(this.bumpT);this.bumpT=setTimeout(()=>s.classList.remove('bump'),110);
         }else{
           sound.power();this.flash('#ffffff',.35);
-          const col={magnet:0xe4473b,double:0xff9f1c,shield:0x2ec4b6}[it.kind];
+          const col={magnet:0xe4473b,double:0xff9f1c,shield:0x2ec4b6,jetpack:0xff7a00,board:0x35d0ba}[it.kind];
           fx.emit(it.x,it.y,it.z,40,col,{spread:3,up:4,life:.8});
           if(it.kind==='magnet'){this.power.magnet=CFG.magnetTime;this.popup('Magnet!')}
           if(it.kind==='double'){this.power.double=CFG.doubleTime;this.popup('2× points!')}
           if(it.kind==='shield'){this.power.shield=true;this.popup('Shield up!')}
+          if(it.kind==='jetpack')this.startJet();
+          if(it.kind==='board'){if(this.power.board<=0)sound.loop('board',true);this.power.board=CFG.boardTime;sound.boardOn();this.popup('Hoverboard! Higher jumps, one free crash')}
         }
       }
     }
+    if(r.invT>0)return;
     for(const o of this.obstacles){
       if(o.hit)continue;
       const hw=o.w/2+.3,hd=o.d/2+.3;
@@ -1882,18 +1966,33 @@ const game={
       if(this.state!=='play')return;
     }
   },
+  startJet(){
+    this.power.jet=CFG.jetTime;sound.jetStart();sound.loop('jet',true);this.popup('Jetpack!');this.shake(.25);
+    // a trail of sky coins that weaves between lanes
+    let lane=runner.lane;const len=this.speed*(CFG.jetTime-1.4);
+    for(let z=-14,n=0;z>-len;z-=2.3,n++){if(n>6&&Math.random()<.07)lane=clamp(lane+pick([-1,1]),0,2);this.addItem('coin',lane,z,CFG.jetY+.6)}
+  },
+  endJet(){
+    this.power.jet=0;sound.loop('jet',false);runner.vy=-1;runner.invT=Math.max(runner.invT,1.8);this.popup('Touchdown');
+  },
   stumble(o){
     const r=runner;
+    if(this.power.board>0){this.breakBoard(o);return}
     if(r.stumbleT>0&&!this.power.shield&&r.invT<=0){this.caughtBy='halwai';this.crash(o,true);return}
     if(Math.abs(LANES[r.lane]-r.x)>.05&&r.lane!==r.prevLane){const l=r.lane;r.lane=r.prevLane;r.prevLane=l}else o.hit=true;
     r.stumbleT=3.2;r.sideGrace=.45;sound.stumble();this.shake(.3);this.flash('#ff4d4d',.25);
     fx.emit(r.x,1,0,14,0xffffff,{spread:2,up:2,life:.4});
   },
+  breakBoard(o){
+    const r=runner;this.power.board=0;o.hit=true;r.invT=1.6;sound.loop('board',false);sound.boardBreak();this.shake(.4);this.flash('#35d0ba',.4);
+    fx.emit(r.x,.4,0,60,0x35f0ff,{spread:4,up:3,life:.8});fx.emit(r.x,.4,0,30,0xff4f8b,{spread:3,up:2.5,life:.7});this.popup('Hoverboard smashed! You\'re safe');
+  },
   crash(o,byChaser){
     const r=runner;
     if(r.invT>0){o.hit=true;return}
+    if(this.power.board>0){this.breakBoard(o);return}
     if(this.power.shield){this.power.shield=false;o.hit=true;r.invT=1.3;sound.shieldBreak();this.shake(.35);this.flash('#2ec4b6',.45);fx.emit(r.x,1,0,50,0x2ec4b6,{spread:4,up:3,life:.8});this.popup('Shield saved you');return}
-    o.hit=true;r.dead=true;this.state='dying';$('warn').hidden=true;this.deadT=0;sound.crash();sound.stopMusic();
+    o.hit=true;r.dead=true;this.state='dying';sound.loopsOff();$('warn').hidden=true;this.deadT=0;sound.crash();sound.stopMusic();
     if(!this.caughtBy)this.caughtBy=o.type;
     setTimeout(()=>sound.caught(),700);
     if(o.type==='cow')setTimeout(()=>sound.moo(),250);
@@ -1903,7 +2002,7 @@ const game={
   },
   updateCamera(dt){
     const r=runner,narrow=camera.aspect<.8;
-    const playPos=new V3(r.x*.65,4.2+r.y*.4,narrow?9.4:7.8),playLook=new V3(r.x*.55,1.3+r.y*.35,-9);
+    const fly=clamp((r.y-2.5)/3,0,1),playPos=new V3(r.x*.65,4.2+r.y*(.4+fly*.45),narrow?9.4:7.8),playLook=new V3(r.x*.55,1.3+r.y*(.35+fly*.5),-9);
     const frontPos=new V3(1.2,2.1,-6.2),frontLook=new V3(0,1.25,1.8);
     let pos,look,fov=narrow?74:60;
     if(this.state==='menu'){pos=frontPos.clone();pos.x+=Math.sin(this.time*.3)*.6;look=narrow?new V3(0,-.9,1.8):new V3(0,-.45,1.8);fov=narrow?78:58;
@@ -1931,13 +2030,15 @@ const game={
   hud(){
     const sc=Math.floor(this.score).toLocaleString('en-IN'),m=this.multiplier(),p=this.power;
     const nc=this.nextCity(),goal=nc?Math.max(0,Math.ceil((nc.unlock.dist-this.dist)/10)*10):-1;
-    const key=sc+'|'+this.coins+'|'+m+'|'+p.magnet.toFixed(1)+'|'+p.double.toFixed(1)+'|'+p.shield+'|'+(runner.stumbleT>0)+'|'+goal;
+    const key=sc+'|'+this.coins+'|'+m+'|'+p.magnet.toFixed(1)+'|'+p.double.toFixed(1)+'|'+p.shield+'|'+p.jet.toFixed(1)+'|'+p.board.toFixed(1)+'|'+(runner.stumbleT>0)+'|'+goal;
     if(key===this.lastHud)return;this.lastHud=key;
     $('score').textContent=sc;$('coins').textContent=this.coins;$('mult').textContent='×'+m;
     const chips=[];
     if(p.magnet>0)chips.push(['Magnet','#e4473b',p.magnet/CFG.magnetTime]);
     if(p.double>0)chips.push(['2× points','#ff9f1c',p.double/CFG.doubleTime]);
     if(p.shield)chips.push(['Shield ready','#2ec4b6',1]);
+    if(p.jet>0)chips.push(['Jetpack','#ff7a00',p.jet/CFG.jetTime]);
+    if(p.board>0)chips.push(['Hoverboard','#35d0ba',p.board/CFG.boardTime]);
     if(nc)chips.push([nc.name+' in '+goal+' m','#ff4f8b',1-goal/nc.unlock.dist]);
     $('chips').innerHTML=chips.map(([n,c,f])=>`<div class="chip" style="--c:${c}">${n}<i style="width:${Math.round(f*100)}%"></i></div>`).join('');
     $('warn').hidden=!(runner.stumbleT>0);
