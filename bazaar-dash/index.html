@@ -195,7 +195,7 @@ const CFG={
   lane:2.4,startSpeed:15,maxSpeed:36,speedPerMeter:.0045,
   gravity:34,jumpV:11.5,dropV:-26,slideTime:.75,
   spawnZ:-150,despawnZ:16,magnetTime:10,doubleTime:12,jetTime:7,jetY:6.5,boardTime:15,
-  chaseFar:13,chaseNear:2.3,offerTime:6
+  chaseFar:13,chaseNear:2.3,offerTime:6,gemEvery:500
 };
 const LANES=[-CFG.lane,0,CFG.lane];
 const ROAD_W=CFG.lane*3+.6,WALK=3;
@@ -2007,7 +2007,7 @@ const railway=new Railway();
 const game={
   state:'menu',speed:7,dist:0,score:0,coins:0,streak:0,lastCoin:0,time:0,introT:1,
   obstacles:[],items:[],nextRowZ:-60,power:{magnet:0,double:0,shield:false,jet:0,board:0},
-  shakeAmt:0,deadT:0,best:store.get('best',0),bank:store.get('bank',0),gems:store.get('gems',0),runGems:0,revives:0,offering:false,offerT:0,nextDiamond:100,jumps:0,lastMult:1,bestCheered:false,railNext:400,lastHud:'',caughtBy:'',
+  shakeAmt:0,deadT:0,best:store.get('best',0),bank:store.get('bank',0),gems:store.get('gems',0),runGems:0,revives:0,offering:false,offerT:0,nextDiamond:CFG.gemEvery,jumps:0,lastMult:1,bestCheered:false,railNext:400,lastHud:'',caughtBy:'',
   owned:store.get('owned',['chotu']),shopOpen:false,preview:null,thumbs:null,fwT:2,boltT:4,
   cities:store.get('cities',['jaipur']),citiesOpen:false,cityPreview:null,posters:null,newCity:null,
   look:new V3(0,1,0),
@@ -2026,7 +2026,7 @@ const game={
   start(){
     sound.init();sound.hush();sound.restart();sound.startMusic();sound.setIntensity(0);
     this.clear();runner.reset();chaser.reset();
-    Object.assign(this,{state:'play',speed:CFG.startSpeed+CITY.speedBonus,newCity:null,citiesOpen:false,shopOpen:false,dist:0,score:0,coins:0,streak:0,time:0,deadT:0,introT:0,caughtBy:'',runGems:0,revives:0,offering:false,nextDiamond:100,jumps:0,lastMult:1,bestCheered:false,railNext:rand(320,420),power:{magnet:0,double:0,shield:false,jet:0,board:0}});
+    Object.assign(this,{state:'play',speed:CFG.startSpeed+CITY.speedBonus,newCity:null,citiesOpen:false,shopOpen:false,dist:0,score:0,coins:0,streak:0,time:0,deadT:0,introT:0,caughtBy:'',runGems:0,revives:0,offering:false,nextDiamond:CFG.gemEvery,jumps:0,lastMult:1,bestCheered:false,railNext:rand(320,420),power:{magnet:0,double:0,shield:false,jet:0,board:0}});
     this.nextRowZ=-70;
     while(this.nextRowZ>CFG.spawnZ)this.nextRowZ-=this.spawnRow(this.nextRowZ);
     $('ov').hidden=true;$('hud').hidden=false;canvas.focus();
@@ -2048,7 +2048,7 @@ const game={
       if(type==='car'&&Math.random()<.35)for(let k=0;k<3;k++)this.addItem('coin',lane,z-1-k*1.3,2.1);
     }
     const free=lanes.slice(n),rowDist=this.dist-z;let gem=-1;
-    if(free.length&&rowDist>=this.nextDiamond){gem=free[0];this.addItem('diamond',gem,z-4,1.3);this.nextDiamond+=100}
+    if(free.length&&rowDist>=this.nextDiamond){gem=free[0];this.addItem('diamond',gem,z-4,1.3);this.nextDiamond+=CFG.gemEvery}
     free.forEach((lane,i)=>{
       if(lane===gem)return;
       if(i===0&&Math.random()<.085&&!this.items.some(it=>it.kind!=='coin'&&it.kind!=='diamond')){
@@ -2383,7 +2383,7 @@ const game={
     $('card').innerHTML=`<h2>Jalebi Dash</h2><p>Outrun the halwai across four cities of India.</p>
       <p class="cityline">City: <b>${CITY.name}</b> · ${CITY.title}</p>
       <div class="stats"><div><b>${this.best.toLocaleString('en-IN')}</b><span>Best score</span></div><div><b>${this.bank.toLocaleString('en-IN')}</b><span>Coins banked</span></div></div>
-      <p class="gemline"><span class="gem"></span><b>${this.gems}</b> · A diamond every 100 m. Caught? Continue for 1, then 2, then 3.</p>
+      <p class="gemline"><span class="gem"></span><b>${this.gems}</b> · A diamond every ${CFG.gemEvery} m. Caught? Continue for 1, then 2, then 3.</p>
       <button class="go" id="playBtn" type="button">Run</button><br>
       <button class="ghost alt" id="cityBtn" type="button">Cities ${this.cities.length}/${CITIES.length}</button><button class="ghost alt" id="shopBtn" type="button">Characters</button>
       <p class="hint">Arrow keys or WASD. On a phone, swipe.</p>`;
