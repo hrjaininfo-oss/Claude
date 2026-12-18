@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Bridge Snatch – 3D short</title>
+<style>
+  html,body{margin:0;background:#000;overflow:hidden;width:1280px;height:720px}
+  canvas{display:block}
+  .bar{position:absolute;left:0;right:0;height:56px;background:#000;z-index:3}
+  #barT{top:0} #barB{bottom:0}
+  #cap{position:absolute;left:0;right:0;bottom:78px;text-align:center;z-index:4;
+       font:600 32px/1.3 "DejaVu Sans",sans-serif;color:#fff;letter-spacing:.5px;
+       text-shadow:0 2px 10px rgba(0,0,0,.95),0 0 2px #000;opacity:0}
+  #big{position:absolute;left:0;right:0;top:36%;text-align:center;z-index:4;
+       font:900 118px/1 "DejaVu Sans",sans-serif;color:#ff2b2b;letter-spacing:8px;
+       text-shadow:0 0 34px rgba(0,0,0,.9),0 7px 0 #5a0000;opacity:0}
+  #fade{position:absolute;inset:0;background:#000;opacity:1;z-index:5}
+</style>
+<script type="importmap">{"imports":{"three":"./lib/three.module.js"}}</script>
+</head>
+<body>
+<div id="barT" class="bar"></div><div id="barB" class="bar"></div>
+<div id="cap"></div><div id="big">SNATCHED!</div><div id="fade"></div>
+<script type="module">
+import * as THREE from 'three';
+
+const W = 1280, H = 720, DURATION = 18;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(W, H); renderer.setPixelRatio(1);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0xd79b78, 140, 1150);
+const camera = new THREE.PerspectiveCamera(42, W / H, 0.1, 5000);
+
+let seed = 11;
+const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const lerp = (a, b, t) => a + (b - a) * t;
+const std = (c, r = 0.8, m = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
+
+/* ---------------- Sky + environment ---------------- */
+const sunDir = new THREE.Vector3(0.38, 0.2, 0.9).normalize();
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, fog: false,
+  uniforms: { sunDir: { value: sunDir } },
+  vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+  fragmentShader: `uniform vec3 sunDir; varying vec3 vDir;
+    void main(){
+      float h = vDir.y;
+      vec3 top = vec3(0.13,0.22,0.46), mid = vec3(0.52,0.50,0.66), hor = vec3(0.99,0.64,0.40), low = vec3(0.30,0.26,0.30);
+      vec3 c = h > 0.0 ? mix(hor, mix(mid, top, smoothstep(0.12,0.6,h)), smoothstep(0.0,0.14,h))
+                       : mix(hor, low, smoothstep(0.0,-0.08,h));
+      float s = max(dot(normalize(vDir), sunDir), 0.0);
+      c += vec3(1.0,0.62,0.32) * pow(s, 6.0) * 0.55 + vec3(1.0,0.92,0.75) * smoothstep(0.9990,0.9995,s) * 2.5;
+      gl_FragColor = vec4(c, 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`
+});
+const sky = new THREE.Mesh(new THREE.SphereGeometry(2500, 48, 24), skyMat);
+scene.add(sky);
+{
+  const envScene = new THREE.Scene();
+  envScene.add(new THREE.Mesh(new THREE.SphereGeometry(100, 48, 24), skyMat));
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(envScene, 0.02, 0.1, 500).texture;
+  scene.environmentIntensity = 0.55;
+}
+const sun = new THREE.DirectionalLight(0xffc48a, 2.6);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 220 });
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+scene.add(sun, sun.target);
+scene.add(new THREE.HemisphereLight(0x9fb6e0, 0x4a3a30, 0.45));
+
+/* ---------------- Water ---------------- */
+const wGeo = new THREE.PlaneGeometry(3000, 3000, 150, 150); wGeo.rotateX(-Math.PI / 2);
+const wBase = wGeo.attributes.position.array.slice();
+const water = new THREE.Mesh(wGeo, new THREE.MeshStandardMaterial({ color: 0x1b4656, roughness: 0.18, metalness: 0.35 }));
+water.receiveShadow = true; scene.add(water);
+function updateWater(t) {
+  const p = wGeo.attributes.position.array;
+  for (let i = 0; i < p.length; i += 3) {
+    const x = wBase[i], z = wBase[i + 2];
+    p[i + 1] = 0.45 * Math.sin(x * 0.045 + t * 1.0) + 0.3 * Math.sin(z * 0.06 - t * 0.8) + 0.15 * Math.sin((x - z) * 0.13 + t * 1.9);
+  }
+  wGeo.attributes.position.needsUpdate = true; wGeo.computeVertexNormals();
+}
+
+/* ---------------- Bridge ---------------- */
+const DECK = 10, WALK_Y = DECK + 0.2, L = 320;
+const bridge = new THREE.Group(); scene.add(bridge);
+function box(w, h, d, mat, x, y, z, cast = true, recv = true) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z); m.castShadow = cast; m.receiveShadow = recv; bridge.add(m); return m;
+}
+const concrete = std(0x9b9590, 0.9), asphalt = std(0x45444a, 0.9), walkMat = std(0xb8aea2, 0.85);
+const steel = std(0x5f7480, 0.45, 0.6), white = std(0xe8e4d8, 0.6);
+box(L, 1.2, 15.4, concrete, 0, DECK - 0.6, 0, false);
+box(L, 0.04, 9, asphalt, 0, DECK + 0.02, 0, false);
+box(L, 0.2, 2.5, walkMat, 0, DECK + 0.1, 5.75, false); box(L, 0.2, 2.5, walkMat, 0, DECK + 0.1, -5.75, false);
+box(L, 0.35, 0.22, concrete, 0, DECK + 0.2, 4.55); box(L, 0.35, 0.22, concrete, 0, DECK + 0.2, -4.55);
+box(L, 2.2, 1.0, steel, 0, DECK - 2.2, 6.6, false); box(L, 2.2, 1.0, steel, 0, DECK - 2.2, -6.6, false);
+box(L, 0.03, 0.14, white, 0, DECK + 0.05, 4.2, false, true); box(L, 0.03, 0.14, white, 0, DECK + 0.05, -4.2, false, true);
+{ // lane dashes
+  const n = Math.floor(L / 8), im = new THREE.InstancedMesh(new THREE.BoxGeometry(3.2, 0.03, 0.14), white, n), mm = new THREE.Matrix4();
+  for (let i = 0; i < n; i++) { mm.makeTranslation(-L / 2 + i * 8 + 2, DECK + 0.05, 0); im.setMatrixAt(i, mm); }
+  im.receiveShadow = true; bridge.add(im);
+}
+// railings
+for (const side of [1, -1]) {
+  const z = 7.05 * side, n = Math.floor(L / 1.6);
+  const im = new THREE.InstancedMesh(new THREE.BoxGeometry(0.07, 1.1, 0.07), steel, n), mm = new THREE.Matrix4();
+  for (let i = 0; i < n; i++) { mm.makeTranslation(-L / 2 + i * 1.6, WALK_Y + 0.55, z); im.setMatrixAt(i, mm); }
+  im.castShadow = true; im.receiveShadow = true; bridge.add(im);
+  box(L, 0.08, 0.12, steel, 0, WALK_Y + 1.1, z); box(L, 0.04, 0.05, steel, 0, WALK_Y + 0.75, z); box(L, 0.04, 0.05, steel, 0, WALK_Y + 0.4, z);
+}
+// towers
+const towerMat = std(0x6e8794, 0.55, 0.35);
+const TOWER_X = 75, TOP = 48;
+for (const tx of [-TOWER_X, TOWER_X]) {
+  for (const tz of [-7.9, 7.9]) box(1.7, TOP + 6, 1.7, towerMat, tx, (TOP - 6) / 2, tz);
+  box(1.5, 1.5, 17.5, towerMat, tx, 32, 0); box(1.5, 1.5, 17.5, towerMat, tx, TOP - 1, 0);
+  box(1.0, 1.0, 17.5, towerMat, tx, DECK - 2.6, 0);
+  box(8, DECK + 4, 22, concrete, tx, (DECK - 6) / 2 - 2, 0, false);
+}
+function cableY(x) {
+  const ax = Math.abs(x);
+  if (ax <= TOWER_X) return DECK + 7 + (TOP - DECK - 7) * (ax / TOWER_X) ** 2;
+  const t = Math.min(1, (ax - TOWER_X) / (L / 2 - TOWER_X));
+  return TOP + (DECK + 1.2 - TOP) * t - 5 * Math.sin(Math.PI * t);
+}
+for (const cz of [-7.9, 7.9]) {
+  const pts = [];
+  for (let x = -L / 2; x <= L / 2; x += 2) pts.push(new THREE.Vector3(x, cableY(x) + 0.2, cz));
+  const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 400, 0.28, 8), steel);
+  tube.castShadow = true; bridge.add(tube);
+  const xs = []; for (let x = -L / 2 + 4; x < L / 2 - 4; x += 5) if (Math.abs(Math.abs(x) - TOWER_X) > 2) xs.push(x);
+  const im = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.045, 0.045, 1, 5), steel, xs.length), mm = new THREE.Matrix4();
+  xs.forEach((x, i) => { const h = cableY(x) - WALK_Y; mm.compose(new THREE.Vector3(x, WALK_Y + h / 2, cz), new THREE.Quaternion(), new THREE.Vector3(1, h, 1)); im.setMatrixAt(i, mm); });
+  im.castShadow = true; bridge.add(im);
+}
+// street lamps
+const poleMat = std(0x3b4248, 0.5, 0.5), bulbMat = new THREE.MeshStandardMaterial({ color: 0xfff0c8, emissive: 0xffc070, emissiveIntensity: 2.2 });
+for (let x = -L / 2 + 10; x < L / 2; x += 22) for (const side of [1, -1]) {
+  const z = 6.75 * side;
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 5.2, 8), poleMat); pole.position.set(x, WALK_Y + 2.6, z); pole.castShadow = true; bridge.add(pole);
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 1.2), poleMat); arm.position.set(x, WALK_Y + 5.15, z - 0.55 * side); bridge.add(arm);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.16, 0.3), poleMat); head.position.set(x, WALK_Y + 5.1, z - 1.1 * side); bridge.add(head);
+  const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.04, 0.22), bulbMat); bulb.position.set(x, WALK_Y + 5.0, z - 1.1 * side); bridge.add(bulb);
+}
+// banks, hills, skyline
+const land = std(0x5b6a45, 1), rock = std(0x7a6e60, 1);
+box(500, 14, 600, land, -L / 2 - 250, 3, 0, false); box(500, 14, 600, land, L / 2 + 250, 3, 0, false);
+for (let i = 0; i < 26; i++) {
+  const r = 120 + rnd() * 200, ang = rnd() * Math.PI * 2, d = 950 + rnd() * 400;
+  const hill = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 12), i % 3 ? land : rock);
+  hill.scale.set(1.4, 0.32 + rnd() * 0.25, 1); hill.position.set(Math.cos(ang) * d, -10, Math.sin(ang) * d); scene.add(hill);
+}
+const cityMat = std(0x4f5770, 0.9), winMat = new THREE.MeshStandardMaterial({ color: 0x222, emissive: 0xffcf8a, emissiveIntensity: 0.9 });
+for (let i = 0; i < 140; i++) {
+  const w = 18 + rnd() * 34, h = 25 + rnd() ** 2 * 170, x = -900 + rnd() * 1800, z = -560 - rnd() * 180;
+  const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), cityMat); b.position.set(x, h / 2 - 2, z); scene.add(b);
+  if (rnd() < 0.6) { const wi = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.7, h * 0.6), winMat); wi.position.set(x, h * 0.55, z + w / 2 + 0.2); wi.material = winMat; scene.add(wi); }
+}
+
+/* ---------------- Cars ---------------- */
+const cars = [];
+function makeCar(color) {
+  const g = new THREE.Group(), body = std(color, 0.35, 0.5), glass = std(0x1b2430, 0.15, 0.7), tyre = std(0x111111, 0.9);
+  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
+  add(new THREE.BoxGeometry(4.3, 0.75, 1.85), body, 0, 0.68, 0);
+  add(new THREE.BoxGeometry(2.3, 0.62, 1.66), glass, -0.25, 1.35, 0);
+  for (const [x, z] of [[1.35, 0.9], [1.35, -0.9], [-1.35, 0.9], [-1.35, -0.9]]) { const w = add(new THREE.CylinderGeometry(0.36, 0.36, 0.26, 14), tyre, x, 0.36, z); w.rotation.x = Math.PI / 2; }
+  const hl = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff2cc, emissiveIntensity: 3 });
+  const tl = new THREE.MeshStandardMaterial({ color: 0x550000, emissive: 0xff2020, emissiveIntensity: 2 });
+  add(new THREE.BoxGeometry(0.06, 0.16, 0.36), hl, 2.16, 0.78, 0.62); add(new THREE.BoxGeometry(0.06, 0.16, 0.36), hl, 2.16, 0.78, -0.62);
+  add(new THREE.BoxGeometry(0.06, 0.14, 0.4), tl, -2.16, 0.8, 0.62); add(new THREE.BoxGeometry(0.06, 0.14, 0.4), tl, -2.16, 0.8, -0.62);
+  scene.add(g); return g;
+}
+const carColors = [0xb3261e, 0xe0e0e0, 0x22406e, 0x2b2b2b, 0xd9a21b, 0x3f6e4a, 0x8a8f96, 0x6b2d5c];
+for (let i = 0; i < 10; i++) {
+  const dir = i % 2 ? 1 : -1;
+  cars.push({ g: makeCar(carColors[i % carColors.length]), dir, x0: -150 + rnd() * 300, v: 10 + rnd() * 5, z: dir > 0 ? -2.2 : 2.2 });
+}
+const carX = (c, s) => { const x = c.x0 + c.dir * c.v * s; return ((x + 160) % 320 + 320) % 320 - 160; };
+function updateCars(s, clearX) {
+  for (const c of cars) {
+    const x = carX(c, s);
+    c.g.visible = clearX === undefined || [6.5, 7.0, 7.5, 8.0].every(t => Math.abs(carX(c, t) - clearX) > 22);
+    c.g.position.set(x, DECK + 0.04, c.z); c.g.rotation.y = c.dir > 0 ? 0 : Math.PI;
+  }
+}
+
+/* ---------------- Characters ---------------- */
+function makePerson(o) {
+  const skin = std(o.skin, 0.7), shirt = std(o.shirt, 0.85), pants = std(o.pants, 0.85), shoe = std(o.shoe, 0.6);
+  const root = new THREE.Group(), hips = new THREE.Group(), spine = new THREE.Group();
+  root.add(hips); hips.position.y = 0.95; hips.add(spine);
+  const mesh = (geo, mat, parent, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m; };
+  mesh(new THREE.BoxGeometry(0.34, 0.2, 0.22), pants, hips, 0, -0.02, 0);
+  const torso = mesh(new THREE.CapsuleGeometry(0.19, 0.3, 6, 14), shirt, spine, 0, 0.33, 0); torso.scale.set(1.18, 1, 0.74);
+  const head = new THREE.Group(); head.position.y = 0.66; spine.add(head);
+  mesh(new THREE.CylinderGeometry(0.05, 0.055, 0.12, 10), skin, head, 0, 0.04, 0);
+  const skull = mesh(new THREE.SphereGeometry(0.115, 20, 16), skin, head, 0, 0.18, 0.01); skull.scale.set(0.95, 1.1, 1);
+  const eye = std(0x111111, 0.3);
+  mesh(new THREE.SphereGeometry(0.016, 8, 6), eye, head, 0.04, 0.2, 0.1); mesh(new THREE.SphereGeometry(0.016, 8, 6), eye, head, -0.04, 0.2, 0.1);
+  if (o.hair) { const h = mesh(new THREE.SphereGeometry(0.124, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), std(o.hair, 0.9), head, 0, 0.2, -0.008); h.scale.set(0.97, 1.0, 1.04); }
+  if (o.hood) {
+    const hm = std(o.shirt, 0.9);
+    const hood = mesh(new THREE.SphereGeometry(0.15, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.62), hm, head, 0, 0.18, -0.02); hood.rotation.x = -0.55;
+    mesh(new THREE.BoxGeometry(0.17, 0.07, 0.05), std(0x151515, 0.9), head, 0, 0.13, 0.1); // face mask
+  }
+  const limb = (side) => {
+    const sh = new THREE.Group(); sh.position.set(0.255 * side, 0.55, 0); spine.add(sh);
+    mesh(new THREE.CapsuleGeometry(0.058, 0.2, 4, 10), shirt, sh, 0, -0.15, 0);
+    const el = new THREE.Group(); el.position.y = -0.3; sh.add(el);
+    mesh(new THREE.CapsuleGeometry(0.048, 0.2, 4, 10), o.longSleeve ? shirt : skin, el, 0, -0.14, 0);
+    const hand = new THREE.Group(); hand.position.y = -0.3; el.add(hand);
+    mesh(new THREE.SphereGeometry(0.052, 12, 10), o.gloves ? std(0x1a1a1a, 0.8) : skin, hand, 0, 0, 0);
+    const hp = new THREE.Group(); hp.position.set(0.11 * side, -0.02, 0); hips.add(hp);
+    mesh(new THREE.CapsuleGeometry(0.078, 0.3, 4, 10), pants, hp, 0, -0.225, 0);
+    const kn = new THREE.Group(); kn.position.y = -0.45; hp.add(kn);
+    mesh(new THREE.CapsuleGeometry(0.062, 0.33, 4, 10), pants, kn, 0, -0.22, 0);
+    mesh(new THREE.BoxGeometry(0.11, 0.08, 0.26), shoe, kn, 0, -0.45, 0.05);
+    return { sh, el, hand, hp, kn };
+  };
+  const L_ = limb(1), R_ = limb(-1);
+  return { root, hips, spine, head, L: L_, R: R_ };
+}
+function applyPose(P, p) {
+  P.hips.position.y = 0.95 + p.bob;
+  P.spine.rotation.set(p.lean, p.twist, 0);
+  P.head.rotation.set(p.hx, p.hy, 0);
+  P.L.sh.rotation.set(p.lsx, 0, p.lsz); P.R.sh.rotation.set(p.rsx, 0, p.rsz);
+  P.L.el.rotation.x = p.le; P.R.el.rotation.x = p.re;
+  P.L.hp.rotation.x = p.lh; P.R.hp.rotation.x = p.rh;
+  P.L.kn.rotation.x = p.lk; P.R.kn.rotation.x = p.rk;
+}
+const KEYS = ['lsx', 'lsz', 'rsx', 'rsz', 'le', 're', 'lh', 'rh', 'lk', 'rk', 'lean', 'twist', 'hx', 'hy', 'bob'];
+const blend = (p, q, w) => { const r = {}; for (const k of KEYS) r[k] = lerp(p[k], q[k] ?? p[k], w); return r; };
+function walkPose(ph, v) {
+  const run = ss(1.8, 4.2, v), amp = Math.min(1, v / 0.5), a = (0.42 + 0.33 * run) * amp, s = Math.sin(ph), c = Math.cos(ph);
+  return {
+    lh: -a * s, rh: a * s,
+    lk: (0.08 + (0.5 + 0.85 * run) * Math.max(0, c)) * amp, rk: (0.08 + (0.5 + 0.85 * run) * Math.max(0, -c)) * amp,
+    lsx: a * 0.85 * s, rsx: -a * 0.85 * s, lsz: 0.08, rsz: -0.08,
+    le: -(0.2 + 1.15 * run), re: -(0.2 + 1.15 * run),
+    lean: 0.03 + 0.26 * run, twist: 0.1 * s * amp, hx: -0.05 * run, hy: 0,
+    bob: (0.025 + 0.04 * run) * amp * Math.abs(c) - 0.02 * amp,
+  };
+}
+
+const man = makePerson({ skin: 0xc68e62, shirt: 0x4f86c6, pants: 0x8a7a5a, shoe: 0x4a2f1e, hair: 0x2a1a10 });
+const thief = makePerson({ skin: 0xa8784f, shirt: 0x1f1f24, pants: 0x2a2d35, shoe: 0x111111, hood: true, longSleeve: true, gloves: true });
+scene.add(man.root, thief.root);
+const phone = new THREE.Group();
+{ const b = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.15, 0.012), std(0x111318, 0.3, 0.4)); b.castShadow = true; phone.add(b);
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.066, 0.135), new THREE.MeshStandardMaterial({ color: 0x000, emissive: 0x7fc4ff, emissiveIntensity: 1.6 }));
+  scr.position.z = 0.0065; phone.add(scr); }
+const wallet = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.028), std(0x5a3418, 0.55)); wallet.castShadow = true;
+scene.add(phone, wallet);
+
+/* ---------------- Motion simulation (deterministic) ---------------- */
+const MAN_Z = 5.95, THIEF_Z = 5.22, GRAB = 7.52;
+const vMan = s => s < 7.56 ? 1.35 : s < 8.4 ? 1.35 * (1 - ss(7.56, 7.86, s)) : s < 11.6 ? 3.6 * ss(8.4, 9.0, s) : 3.6 * (1 - ss(11.6, 12.5, s));
+const vThief = s => s < 4.6 ? 1.35 : s < 7.3 ? lerp(1.35, 4.8, ss(4.6, 5.6, s)) : s < 7.62 ? lerp(4.8, 1.55, ss(7.3, 7.46, s)) : lerp(1.55, 7.4, ss(7.62, 8.4, s));
+const stride = v => 0.72 + 0.6 * ss(1.4, 4.6, v);
+const DS = 1 / 240, SMAX = 18.5, NS = Math.ceil(SMAX / DS) + 2;
+const sim = { mx: new Float64Array(NS), mp: new Float64Array(NS), tx: new Float64Array(NS), tp: new Float64Array(NS) };
+{
+  let mx = 0, mp = 0, tx = 0, tp = 0.9;
+  for (let i = 0; i < NS; i++) {
+    const s = i * DS; sim.mx[i] = mx; sim.mp[i] = mp; sim.tx[i] = tx; sim.tp[i] = tp;
+    const a = vMan(s), b = vThief(s);
+    mx += a * DS; mp += a / stride(a) * Math.PI * DS; tx += b * DS; tp += b / stride(b) * Math.PI * DS;
+  }
+  const gi = Math.round(GRAB / DS), m0 = -sim.mx[gi] - 2, t0 = (sim.mx[gi] + m0 - 0.28) - sim.tx[gi];
+  for (let i = 0; i < NS; i++) { sim.mx[i] += m0; sim.tx[i] += t0; }
+}
+const at = (arr, s) => { const f = Math.min(NS - 2, Math.max(0, s / DS)), i = Math.floor(f); return lerp(arr[i], arr[i + 1], f - i); };
+
+// video time -> story time (slow motion around the snatch)
+const TM = [[0, 0], [7.0, 7.0], [9.9, 7.95], [18, 16.3]];
+function v2s(v) { for (let i = 1; i < TM.length; i++) if (v <= TM[i][0] || i === TM.length - 1) { const [a0, b0] = TM[i - 1], [a1, b1] = TM[i]; return b0 + (b1 - b0) * (v - a0) / (a1 - a0); } }
+
+/* ---------------- Poses per story time ---------------- */
+function manPose(s) {
+  let p = walkPose(at(sim.mp, s), vMan(s));
+  const wPh = 1 - ss(7.5, 7.6, s); // looking at phone
+  p = blend(p, { lsx: -0.38, lsz: -0.32, le: -1.8, hx: 0.34 }, wPh);
+  const wSh = ss(7.56, 7.72, s) * (1 - ss(8.3, 8.7, s)); // startled
+  p = blend(p, { lsx: -0.7, lsz: 0.95, rsx: -0.35, rsz: -0.9, le: -0.55, re: -0.6, twist: 0.45, hy: 0.55, hx: -0.1, lean: -0.16, lk: 0.22, rk: 0.22, lh: -0.1, rh: 0.1 }, wSh);
+  const wRe = ss(8.45, 8.75, s) * (1 - ss(9.5, 10.0, s)); // reaching after thief
+  p = blend(p, { rsx: -1.55, rsz: -0.05, re: -0.1, hx: -0.15 }, wRe);
+  const wDe = ss(12.2, 12.9, s); // hands on head
+  if (wDe > 0) {
+    const shake = 0.28 * Math.sin((s - 12.3) * 7) * Math.exp(-(s - 12.3) * 0.25);
+    p = blend(p, { lsx: -2.45, rsx: -2.45, lsz: 0.62, rsz: -0.62, le: -2.05, re: -2.05, lh: 0, rh: 0, lk: 0.04, rk: 0.04, lean: 0.12, twist: 0, hx: 0.12, hy: shake, bob: -0.005 }, wDe);
+  }
+  return p;
+}
+function thiefPose(s) {
+  let p = walkPose(at(sim.tp, s), vThief(s));
+  p = blend(p, { hx: 0.12, lsx: p.lsx * 0.4, rsx: p.rsx * 0.4, le: -0.9, re: -0.9 }, 1 - ss(4.5, 5.0, s)); // hands in pocket, head down
+  const wG = ss(7.32, 7.44, s) * (1 - ss(7.64, 7.85, s));
+  const reachX = lerp(-0.55, -1.38, ss(7.48, 7.55, s));
+  p = blend(p, { rsx: reachX, rsz: -0.42, re: -0.15, twist: -0.42, hy: -0.45, lean: 0.12 }, wG);
+  const wHold = ss(7.7, 8.0, s);
+  p = blend(p, { rsx: -0.75, rsz: 0.12, re: -2.0 }, wHold);
+  const wLook = ss(9.4, 9.7, s) * (1 - ss(10.2, 10.6, s));
+  p.hy = lerp(p.hy, -1.1, wLook);
+  return p;
+}
+
+/* ---------------- Shots ---------------- */
+const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), qA = new THREE.Quaternion(), qB = new THREE.Quaternion();
+function cameraFor(v, mx) {
+  const pos = new THREE.Vector3(), look = new THREE.Vector3();
+  let shot;
+  if (v < 4) { const k = v / 4; shot = 1;
+    pos.set(mx + 26 - 9 * k, WALK_Y + 5 - 2.2 * ss(0, 1, k), 30 - 8 * k); look.set(mx + 1, WALK_Y + 1.6, 4.5); }
+  else if (v < 6.6) { const k = (v - 4) / 2.6; shot = 2;
+    pos.set(mx + 4.8 - 0.4 * k, WALK_Y + 1.75, 4.55); look.set(mx - 3, WALK_Y + 1.25, 5.9); }
+  else if (v < 9.9) { const k = (v - 6.6) / 3.3; shot = 3;
+    pos.set(mx + 2.5 - 0.8 * k, WALK_Y + 2.05, 6.85); look.set(mx - 0.3, WALK_Y + 1.1, 5.45);
+    const hit = Math.exp(-Math.max(0, v - 8.8) * 3) * (v > 8.8 ? 1 : 0);
+    pos.x += 0.06 * hit * Math.sin(v * 70); pos.y += 0.05 * hit * Math.sin(v * 53); }
+  else if (v < 13.6) { const k = (v - 9.9) / 3.7; shot = 4;
+    pos.set(mx - 3.8, WALK_Y + 2.5 + 0.3 * k, 4.0); look.set(mx + 10, WALK_Y + 1.0, 5.4); }
+  else { const k = (v - 13.6) / 4.4; shot = 5;
+    pos.set(mx - 3.2 - 3 * k, WALK_Y + 1.9 + 4 * ss(0, 1, k), 8.6 + 5 * k); look.set(mx + 4, WALK_Y + 1.2, 5.4); }
+  return { pos, look, shot };
+}
+
+/* ---------------- Overlays ---------------- */
+const cap = document.getElementById('cap'), big = document.getElementById('big'), fade = document.getElementById('fade');
+const CAPS = [
+  [0.4, 3.7, 'An evening walk across the bridge…'],
+  [4.3, 6.4, 'Eyes on his phone. He never looks back.'],
+  [10.2, 13.4, 'Phone and wallet — gone in seconds.'],
+  [14.0, 17.6, 'Stay alert in public. Keep valuables out of easy reach.'],
+];
+function overlays(v) {
+  let txt = '', op = 0;
+  for (const [a, b, t] of CAPS) if (v >= a && v <= b) { txt = t; op = Math.min(ss(a, a + 0.35, v), 1 - ss(b - 0.35, b, v)); }
+  cap.textContent = txt; cap.style.opacity = op;
+  const bo = ss(8.8, 8.95, v) * (1 - ss(9.65, 9.9, v));
+  big.style.opacity = bo; big.style.transform = `scale(${1 + 0.35 * (1 - ss(8.8, 9.1, v))})`;
+  fade.style.opacity = Math.max(1 - ss(0, 0.6, v), ss(17.3, 18, v));
+}
+
+/* ---------------- Frame ---------------- */
+function renderAt(v) {
+  const s = v2s(v), mx = at(sim.mx, s), tx = at(sim.tx, s);
+  man.root.position.set(mx, WALK_Y, MAN_Z); man.root.rotation.y = Math.PI / 2;
+  const tz = lerp(lerp(THIEF_Z - 0.35, THIEF_Z, ss(5, 7, s)), THIEF_Z - 0.4, ss(7.8, 8.8, s));
+  thief.root.position.set(tx, WALK_Y, tz); thief.root.rotation.y = Math.PI / 2;
+  applyPose(man, manPose(s)); applyPose(thief, thiefPose(s));
+  scene.updateMatrixWorld(true);
+
+  // phone: man's left hand -> thief's right hand
+  man.L.hand.localToWorld(tmpA.set(0.0, -0.06, 0.03)); man.L.hand.getWorldQuaternion(qA);
+  qA.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.2, 0, 0)));
+  thief.R.hand.localToWorld(tmpB.set(-0.02, -0.05, 0.03)); thief.R.hand.getWorldQuaternion(qB);
+  const wp = ss(7.54, 7.6, s);
+  phone.position.lerpVectors(tmpA, tmpB, wp); phone.quaternion.slerpQuaternions(qA, qB, wp);
+  // wallet: man's left back pocket -> thief's right hand
+  man.hips.localToWorld(tmpA.set(0.09, -0.06, -0.125)); man.hips.getWorldQuaternion(qA);
+  thief.R.hand.localToWorld(tmpB.set(0.03, -0.03, -0.03)); thief.R.hand.getWorldQuaternion(qB);
+  const ww = ss(7.44, 7.5, s);
+  wallet.position.lerpVectors(tmpA, tmpB, ww); wallet.quaternion.slerpQuaternions(qA, qB, ww);
+
+  updateWater(s);
+  const focus = new THREE.Vector3(mx + 4, WALK_Y, MAN_Z);
+  sun.target.position.copy(focus); sun.position.copy(focus).addScaledVector(sunDir, 120);
+  const cam = cameraFor(v, mx);
+  updateCars(s, cam.shot === 3 ? at(sim.mx, 7.5) : undefined);
+  camera.position.copy(cam.pos); camera.lookAt(cam.look);
+  camera.fov = cam.shot === 3 ? 50 : cam.shot === 4 ? 34 : 42; camera.updateProjectionMatrix();
+  sky.position.copy(camera.position);
+  renderer.render(scene, camera);
+  overlays(v);
+  return { s, shot: cam.shot };
+}
+
+function events() {
+  const ev = []; let lm = null, lt = null;
+  for (let v = 0; v <= DURATION; v += 1 / 120) {
+    const s = v2s(v), a = Math.floor(at(sim.mp, s) / Math.PI), b = Math.floor(at(sim.tp, s) / Math.PI);
+    if (lm !== null && a > lm) ev.push({ v, who: 'man', speed: vMan(s) });
+    if (lt !== null && b > lt) ev.push({ v, who: 'thief', speed: vThief(s), dist: Math.abs(at(sim.tx, s) - at(sim.mx, s)) });
+    lm = a; lt = b;
+  }
+  return ev;
+}
+window.renderAt = renderAt;
+window.getEvents = events;
+window.DURATION = DURATION;
+window.ready = true;
+renderAt(0);
+</script>
+</body>
+</html>
