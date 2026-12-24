@@ -1,0 +1,65 @@
+"""Screenplay of THE HAUNTED HOUSE.
+
+Each shot: id, pre (silence before first line), post (tail), lines [(speaker, text, gap_after, english)].
+`dur` fixes the length of silent shots. The timeline is laid out from the real voice lengths.
+"""
+# speaker: (kokoro speaker id, speed, pitch ratio)
+VOICES = {
+    "rahul":    (33, 1.05, 1.03),
+    "aman":     (34, 1.02, 1.00),
+    "sameer":   (34, 1.10, 1.17),
+    "baba":     (33, 0.84, 0.84),
+    "kaki":     (32, 0.88, 0.95),
+    "girl":     (31, 0.80, 1.22),
+    "narrator": (34, 0.82, 0.84),
+    "house":    (33, 0.78, 0.74),
+}
+SHOTS = [
+ dict(id="open", pre=2.2, post=.8, lines=[("narrator","कहते हैं, कुछ घर, इंसानों का इंतज़ार करते हैं।",0,"They say some houses wait for people.")]),
+ dict(id="title", dur=5.5),
+ dict(id="walk", pre=1.6, post=.5, lines=[
+   ("sameer","यार राहुल, सच बता, हम रास्ता भटक गए हैं ना?",.35,"Rahul, tell me the truth. We're lost, aren't we?"),
+   ("rahul","अरे डर मत समीर! बस थोड़ी दूर और।",.35,"Don't be scared, Sameer! Just a little further."),
+   ("aman","फ़ोन में नेटवर्क भी नहीं है, और रात होने वाली है।",0,"There's no network either, and night is falling.")]),
+ dict(id="baba_stop", pre=.7, post=.3, lines=[("baba","रुक जाओ बच्चों! आगे मत जाना!",0,"Stop, children! Don't go any further!")]),
+ dict(id="baba_cu", pre=.4, post=.4, lines=[("baba","उस हवेली में जो भी गया, वो कभी लौटकर नहीं आया।",0,"Whoever entered that mansion never came back.")]),
+ dict(id="kaki_cu", pre=.4, post=.4, lines=[("kaki","वहाँ आज भी एक बच्ची की परछाई घूमती है।",0,"Even today, the shadow of a little girl wanders there.")]),
+ dict(id="rahul_brave", pre=.4, post=.7, lines=[("rahul","बाबा, ये सब सिर्फ़ कहानियाँ हैं। चलो दोस्तों!",0,"Baba, these are only stories. Come on, friends!")]),
+ dict(id="baba_pray", pre=.9, post=.9, lines=[("baba","भगवान इनकी रक्षा करे।",0,"May God protect them.")]),
+ dict(id="reveal", dur=8.0),
+ dict(id="react", pre=.5, post=.6, lines=[
+   ("aman","हे भगवान! ये तो सच में है।",.3,"Oh God! It's real."),
+   ("sameer","खिड़कियों में रोशनी? यहाँ तो कोई रहता ही नहीं!",.35,"Lights in the windows? But nobody lives here!"),
+   ("rahul","चलो, अंदर चलकर देखते हैं।",0,"Come on, let's look inside.")]),
+ dict(id="door_open", dur=5.0),
+ dict(id="door_slam", pre=4.0, post=.4, lines=[("sameer","दरवाज़ा! दरवाज़ा अपने आप बंद हो गया!",0,"The door! The door closed by itself!")]),
+ dict(id="door_pull", pre=.9, post=.6, lines=[("rahul","ये खुल नहीं रहा!",0,"It won't open!")]),
+ dict(id="steps", pre=3.2, post=1.6, lines=[("aman","सुनो! ऊपर कोई चल रहा है।",0,"Listen! Someone is walking upstairs.")]),
+ dict(id="stairs", dur=4.0),
+ dict(id="hall_girl", dur=5.5),
+ dict(id="rahul_who", pre=1.1, post=.9, lines=[("rahul","कौन है वहाँ?",0,"Who's there?")]),
+ dict(id="girl_turn", dur=6.5),
+ dict(id="girl_vanish", dur=3.6),
+ dict(id="sameer_gone", pre=.4, post=.6, lines=[("sameer","वो, वो गायब हो गई!",0,"She... she vanished!")]),
+ dict(id="diary_find", pre=1.6, post=.5, lines=[("aman","ये देखो, एक पुरानी डायरी।",0,"Look at this. An old diary.")]),
+ dict(id="diary_read", pre=.6, post=.4, lines=[("aman","सन उन्नीस सौ तेईस। इस हवेली में ठाकुर परिवार रहता था।",0,"The year 1923. The Thakur family lived in this mansion.")]),
+ dict(id="flashback", pre=.6, post=.7, lines=[("aman","एक रात, पूरा परिवार गायब हो गया। बस उनकी तस्वीर बची।",0,"One night the whole family vanished. Only their photograph remained.")]),
+ dict(id="diary_game", pre=.4, post=.8, lines=[("aman","ये घर एक खेल खेलता है। जो अंदर आता है, वो तस्वीर में कैद हो जाता है।",0,"This house plays a game. Whoever enters is trapped inside a photograph.")]),
+ dict(id="blackout", pre=2.0, post=.5, lines=[("sameer","लाइट! लाइट किसने बंद की?",0,"The lights! Who turned off the lights?")]),
+ dict(id="voice", pre=1.3, post=1.0, lines=[("house","तुम यहाँ से कभी वापस नहीं जा पाओगे!",0,"You will never be able to leave this place!")]),
+ dict(id="run_go", pre=.35, post=.5, lines=[("rahul","भागो!",0,"Run!")]),
+ dict(id="run1", pre=1.0, post=1.1, lines=[("rahul","इस दरवाज़े से! जल्दी!",0,"Through this door! Quick!")]),
+ dict(id="same1", pre=1.3, post=.5, lines=[("aman","ये तो, वही कमरा है!",.2,"This is... the same room!"),("sameer","हम फिर वहीं आ गए!",0,"We're back where we started!")]),
+ dict(id="montage", dur=6.6),
+ dict(id="alone", pre=1.5, post=.9, lines=[("rahul","अमन? समीर? कहाँ हो तुम लोग?",0,"Aman? Sameer? Where are you?")]),
+ dict(id="girl_behind", pre=1.5, post=1.3, lines=[("girl","खेलोगे, मेरे साथ?",0,"Will you play with me?")]),
+ dict(id="escape", dur=5.5),
+ dict(id="outside", dur=6.0),
+ dict(id="morning", pre=3.2, post=1.8, lines=[("rahul","मैं बच गया। पर अमन और समीर?",0,"I made it out. But Aman and Sameer?")]),
+ dict(id="phone", pre=1.2, post=.6, lines=[("rahul","ये तस्वीर? ये किसने खींची?",0,"This photo? Who took this?")]),
+ dict(id="photo", dur=7.0),
+ dict(id="realise", pre=.7, post=.6, lines=[("rahul","नहीं! मैं तो अकेला बाहर आया था!",0,"No! I came out alone!")]),
+ dict(id="shadow", dur=7.0),
+ dict(id="black", pre=1.8, post=2.0, lines=[("house","खेल अभी खत्म नहीं हुआ।",0,"The game is not over yet.")]),
+ dict(id="end", dur=8.0),
+]
