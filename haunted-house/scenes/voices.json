@@ -1,0 +1,6 @@
+{
+  "narrator": { "voice": "hm_omega", "speed": 0.98, "pitch": -2.5, "gain": 1.0 },
+  "rahul":    { "voice": "hm_psi",   "speed": 1.02, "pitch": 0.0,  "gain": 1.0 },
+  "aman":     { "voice": "hm_omega", "speed": 1.08, "pitch": 1.5,  "gain": 1.0 },
+  "sameer":   { "voice": "hm_psi",   "speed": 1.05, "pitch": 3.0,  "gain": 1.0 }
+}
