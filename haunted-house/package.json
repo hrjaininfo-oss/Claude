@@ -33,7 +33,10 @@
     "lint": "eslint src && tsc",
     "render": "remotion render Main out/main.mp4",
     "still": "remotion still Main out/main.png --frame=60",
-    "verify": "remotion versions && npm run lint"
+    "verify": "remotion versions && npm run lint",
+    "voice": "python3 tools/voice.py",
+    "sfx": "python3 tools/sfx.py",
+    "render:scene": "node tools/render-scene.mjs"
   },
   "allowScripts": {
     "esbuild": false

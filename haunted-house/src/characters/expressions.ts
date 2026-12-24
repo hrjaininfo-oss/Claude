@@ -14,13 +14,13 @@ export type Face = {
   pale: number; // colour drains from the face
   tremble: number;
 };
-const base: Face = { brow: 0, browTilt: 0, browSkew: 0, eye: 1, squint: 0, pupil: 1, smile: 0.12, open: 0, width: 1, teeth: 0, sweat: 0, pale: 0, tremble: 0 };
+const base: Face = { brow: 0, browTilt: 0, browSkew: 0, eye: 1, squint: 0, pupil: 1, smile: 0.3, open: 0, width: 1, teeth: 0, sweat: 0, pale: 0, tremble: 0 };
 const f = (p: Partial<Face>): Face => ({ ...base, ...p });
 
 export const FACES = {
   neutral: f({}),
   happy: f({ brow: 0.35, smile: 0.9, squint: 0.35, width: 1.15 }),
-  laugh: f({ brow: 0.6, smile: 1, squint: 0.75, eye: 0.6, open: 0.6, width: 1.25 }),
+  laugh: f({ brow: 0.6, smile: 1, squint: 0.75, eye: 0.6, teeth: 0.38, open: 0.6, width: 1.25 }),
   smug: f({ brow: 0.15, browSkew: 0.9, smile: 0.75, eye: 0.72, squint: 0.2, width: 1.1 }),
   curious: f({ brow: 0.5, browSkew: 0.4, eye: 1.1, smile: 0.05 }),
   determined: f({ brow: -0.45, browTilt: -0.45, eye: 0.9, squint: 0.2, smile: -0.05 }),

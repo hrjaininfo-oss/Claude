@@ -140,7 +140,7 @@ export const Head: React.FC<{ s: RigState; d: Design; sway: number; turn: number
     const rot = side * (f.browTilt * 17) + side * -sk * 6;
     const w = 19 * (side * turn > 0 ? 1 - Math.abs(turn) * 0.18 : 1);
     return (
-      <path key={side} transform={`translate(${f1(fx + side * 27 - turn * 2)} ${f1(y)}) rotate(${f1(rot)}) scale(${side} 1)`} d={`M${-w},${d.browW * 0.55}C${-w * 0.4},${-d.browW * 0.7} ${w * 0.5},${-d.browW} ${w + 2},${1}C${w * 0.5},${-1} ${-w * 0.3},${d.browW * 0.45} ${-w},${d.browW * 0.95}Z`}
+      <path key={side} transform={`translate(${f1(fx + side * 27 - turn * 2)} ${f1(y)}) rotate(${f1(rot)}) scale(${side} 1)`} d={`M${-w},${-d.browW * 0.35}C${-w * 0.4},${-d.browW * 0.9} ${w * 0.5},${-d.browW * 0.8} ${w + 3},${d.browW * 0.75}C${w * 0.5},${d.browW * 0.05} ${-w * 0.3},${d.browW * 0.2} ${-w},${d.browW * 0.5}Z`}
         fill={tone(d.hairShade)} stroke={tone(d.hairShade)} strokeWidth={3} strokeLinejoin="round" />
     );
   };
@@ -150,7 +150,7 @@ export const Head: React.FC<{ s: RigState; d: Design; sway: number; turn: number
     <g>
       {ear(-1)}{ear(1)}
       <Cel d={face} fill={d.skin} shade={d.skinShade} shift={10}>
-        {f.pale > 0.02 && <path d={face} fill={tone("#b9c6dc")} opacity={f.pale * 0.42} />}
+        {f.pale > 0.02 && <path d={face} fill={tone("#b9c6dc")} opacity={f.pale * 0.3} />}
         <g id={hairShadowId} transform="translate(3 13)" opacity={0.42}>
           <path d={`M-70,-20V-110H75V-20L${58 + turn * 4},-46C${30 + turn * 7},-50 ${-20 + turn * 7},-56 ${-46 + turn * 5},-50C-56,-34 -56,-14 -58,0Z`} fill={tone(d.skinShade)} />
         </g>

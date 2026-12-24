@@ -110,10 +110,10 @@ export const stateAt = (scene: Scene, lips: LipSync, c: CharacterTrack, t: numbe
   // turning round: a quick flip that eases through the middle
   let dir: number = c.facing[0].dir;
   for (const k of c.facing.slice(1)) if (t >= k.at) dir = lerp(dir, k.dir, smooth(clamp((t - k.at) / 0.16)));
-  if (Math.abs(dir) < 0.25) dir = dir < 0 ? -0.25 : 0.25;
+  if (Math.abs(dir) < 0.62) dir = dir < 0 ? -0.62 : 0.62;
 
   return {
-    pose: { ...pose, crouch: pose.crouch + squash }, face: f.face, mouth, look: [f.lx, f.ly], turn: f.turn, lid: blink(t, seed),
+    pose: { ...pose, crouch: pose.crouch + squash }, face: f.face, mouth, look: [f.lx, f.ly], turn: f.turn, lid: f.face.eye > 1.3 ? 0 : blink(t, seed),
     loco, time: t + seed * 1.7, jump, tuck, dir, torch: !!c.torch, talk,
   };
 };

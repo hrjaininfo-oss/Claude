@@ -32,6 +32,7 @@ export type Scene = {
   effects: Record<string, [number, number][]>;
   characters: CharacterTrack[];
   dialogue: { id: string; by: Speaker; at: number; text: string }[];
+  footsteps: number;
   sfx: { file: string; at: number; volume: number; dur?: number }[];
 };
 

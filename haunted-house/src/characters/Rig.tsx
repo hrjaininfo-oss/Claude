@@ -135,12 +135,12 @@ const ArmPart: React.FC<{ shoulder: P; arm: Arm; d: Design; far: boolean; torch:
       <g transform={`translate(${f1(wrist.x)} ${f1(wrist.y)}) rotate(${f1(angle + arm.wrist)})`}><Hand shape={arm.hand} d={d} /></g>
       {rolled ? (
         <>
-          <Cel fill={d.skin} shade={d.skinShade} shift={6} d={limbPath(elbow, { x: lerp(elbow.x, wrist.x, 0.5), y: lerp(elbow.y, wrist.y, 0.5) }, wrist, 16 * b, 15 * b, 11.5 * b)} />
-          <Cel fill={top} shade={topS} shift={7} d={limbPath(shoulder, elbow, cuff, 25 * b, 20 * b, 18.5 * b)} />
+          <Cel fill={d.skin} shade={d.skinShade} shift={6} under d={limbPath(elbow, { x: lerp(elbow.x, wrist.x, 0.5), y: lerp(elbow.y, wrist.y, 0.5) }, wrist, 16 * b, 15 * b, 11.5 * b)} />
+          <Cel fill={top} shade={topS} shift={7} under d={limbPath(shoulder, elbow, cuff, 25 * b, 20 * b, 18.5 * b)} />
         </>
       ) : (
         <>
-          <Cel fill={top} shade={topS} shift={7} d={limbPath(shoulder, elbow, wrist, 25 * b, 19 * b, 16 * b)} />
+          <Cel fill={top} shade={topS} shift={7} under d={limbPath(shoulder, elbow, wrist, 25 * b, 19 * b, 16 * b)} />
           {!flat && <path transform={`translate(${f1(wrist.x)} ${f1(wrist.y)}) rotate(${f1(angle)})`} d={`M-10,${-16 * b}Q-5,0 -10,${16 * b}`} fill="none" stroke={tone(topS)} strokeWidth={5} />}
         </>
       )}
@@ -159,7 +159,7 @@ export const Rig: React.FC<{ s: RigState; d: Design }> = ({ s, d }) => {
 
   // hips: two bounces for every full step cycle
   const bob = loco.gait === "walk" ? -Math.cos(2 * cyc) * -g.bob : Math.cos(2 * cyc - 1.2) * g.bob;
-  const hip: P = { x: shift, y: -(THIGH + SHIN + ANKLE - 8) + w * (g.hipDrop + bob) + pose.crouch * 62 + breath * 1.2 - s.jump };
+  const hip: P = { x: shift, y: -(THIGH + SHIN + ANKLE - 2) + w * (g.hipDrop + bob) + pose.crouch * 62 + breath * 1.2 - s.jump };
   const lean = pose.lean + w * (g.lean - pose.lean * 0.5) + breath * 0.5 + (w * Math.sin(2 * cyc)) * 1.2;
 
   const foot = (near: boolean) => {
@@ -184,11 +184,11 @@ export const Rig: React.FC<{ s: RigState; d: Design }> = ({ s, d }) => {
   const gest = Math.sin(s.time * 11) * pose.wave * clamp(0.25 + s.talk * 1.2);
   const mk = (a: Arm, sign: number): Arm => ({
     ...a,
-    shoulder: lerp(a.shoulder, sign * Math.cos(cyc) * g.arm + 2, swing) + (1 - swing) * breath * 1.2 - lean * 0.35 + (1 - swing) * w * Math.sin(2 * cyc) * 2,
+    shoulder: lerp(a.shoulder, sign * Math.cos(cyc) * g.arm * (s.torch && sign < 0 ? 0.45 : 1) + 2, swing) + (1 - swing) * breath * 1.2 - lean * 0.35 + (1 - swing) * w * Math.sin(2 * cyc) * 2,
     elbow: lerp(a.elbow, g.elbow + (sign * Math.cos(cyc) > 0 ? 16 : 0) * Math.abs(Math.cos(cyc)), swing),
     hand: swing > 0.5 && loco.gait === "run" ? "fist" : a.hand,
   });
-  const nearArm = mk(pose.near, -1); const farArm = mk(pose.far, 1);
+  const nearArm = mk(pose.near, -1); if (s.torch) nearArm.hand = "fist"; const farArm = mk(pose.far, 1);
   farArm.elbow += gest; farArm.wrist += gest * 0.5;
 
   const headTilt = lean * 0.25 + pose.head + Math.sin(s.time * 1.3) * 1.2 - s.talk * 4.5 + w * Math.sin(2 * cyc + 0.6) * 1.8;
@@ -201,9 +201,10 @@ export const Rig: React.FC<{ s: RigState; d: Design }> = ({ s, d }) => {
     <g transform={`scale(${d.height})`}>
       <ArmPart shoulder={shF} arm={farArm} d={d} far torch={false} s={s} />
       <Shoe at={fl.ankle} angle={farFoot.angle} d={d} />
-      <Cel fill={d.legsShade} shade={d.legsShade} d={legShape(hips.far, fl)} />
+      <Cel fill={d.legsShade} shade={d.legsShade} under d={legShape(hips.far, fl)} />
+      <Cel fill={d.legs} shade={d.legsShade} shift={6} d={`M${f1(hip.x - 44 * d.build)},${f1(hip.y - 22)}H${f1(hip.x + 42 * d.build)}L${f1(hip.x + 41 * d.build)},${f1(hip.y + 8)}Q${f1(hip.x + 2)},${f1(hip.y + 44)} ${f1(hip.x - 43 * d.build)},${f1(hip.y + 8)}Z`} />
       <Shoe at={nl.ankle} angle={nearFoot.angle} d={d} />
-      <Cel fill={d.legs} shade={d.legsShade} shift={8} d={legShape(hips.near, nl)} />
+      <Cel fill={d.legs} shade={d.legsShade} shift={8} under d={legShape(hips.near, nl)} />
       <Cel fill={d.skin} shade={d.skinShade} shift={-6} d={`M${f1(neck.x - 21)},${f1(neck.y + 16)}L${f1(neck.x - 19)},${f1(headAt.y + 40)}H${f1(neck.x + 21)}L${f1(neck.x + 23)},${f1(neck.y + 16)}Q${f1(neck.x)},${f1(neck.y + 34)} ${f1(neck.x - 21)},${f1(neck.y + 16)}Z`} />
       <g transform={`translate(${f1(hip.x)} ${f1(hip.y)}) rotate(${f1(lean)}) scale(1 ${f1(1000 * (1 + breath * 0.006)) / 1000})`}><Outfit d={d} flap={flap} /></g>
       <g transform={`translate(${f1(headAt.x)} ${f1(headAt.y)}) rotate(${f1(headTilt)}) scale(1.14)`}><Head s={s} d={d} sway={sway} turn={s.turn} /></g>

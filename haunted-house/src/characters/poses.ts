@@ -31,7 +31,7 @@ export const POSES = {
   explain: p({ near: arm(22, 74, "open"), far: arm(34, 66, "open"), swing: 0, wave: 10 }),
   think: p({ near: arm(26, 60, "relaxed"), far: arm(28, 132, "fist"), head: 6, swing: 0 }),
   huddle: p({ near: arm(20, 122, "fist"), far: arm(26, 118, "fist"), lean: -6, crouch: 0.32, stance: 36, swing: 0 }),
-  pointScared: p({ near: arm(16, 128, "fist"), far: arm(92, 6, "point"), lean: -9, crouch: 0.22, stance: 58, swing: 0 }),
+  pointScared: p({ near: arm(16, 128, "fist"), far: arm(108, 8, "point"), lean: -9, crouch: 0.22, stance: 58, swing: 0 }),
   recoil: p({ near: arm(34, 84, "open", -30), far: arm(66, 58, "open", -40), lean: -15, head: -6, crouch: 0.25, stance: 84, swing: 0 }),
   jumpScare: p({ near: arm(-104, -34, "open"), far: arm(112, 32, "open"), lean: -8, head: -8, stance: 74, swing: 0 }),
   cheer: p({ near: arm(-150, -16, "fist"), far: arm(152, 14, "fist"), head: -5, stance: 66, swing: 0 }),

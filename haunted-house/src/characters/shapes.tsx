@@ -10,44 +10,38 @@ export const useSafeId = () => "i" + useId().replace(/[^a-zA-Z0-9]/g, "");
 export const OUTLINE = "#17121f";
 
 /** Cel-shaded shape: outline + shade colour + lit colour shifted towards the light. */
-export const Cel: React.FC<{ d: string; fill: string; shade: string; shift?: number; line?: number; children?: React.ReactNode }> = ({ d, fill, shade, shift = 9, line = 4, children }) => {
+export const Cel: React.FC<{ d: string; fill: string; shade: string; shift?: number; line?: number; under?: boolean; children?: React.ReactNode }> = ({ d, fill, shade, shift = 9, line = 4, under, children }) => {
   const id = useSafeId();
   const { tone, flat, light } = usePaint();
   if (flat) return <path d={d} fill="#000" stroke="#000" strokeWidth={line} />;
   return (
     <g>
       <clipPath id={id}><path d={d} /></clipPath>
+      {under && <path d={d} fill="none" stroke={tone(OUTLINE)} strokeWidth={line * 1.15} strokeLinejoin="round" />}
       <path d={d} fill={tone(shade)} />
       <g clipPath={`url(#${id})`}>
         <path d={d} fill={tone(fill)} transform={`translate(${-shift * light} ${-shift * 0.55})`} />
         {children}
       </g>
-      <path d={d} fill="none" stroke={tone(OUTLINE)} strokeWidth={line} strokeLinejoin="round" strokeLinecap="round" />
+      {!under && <path d={d} fill="none" stroke={tone(OUTLINE)} strokeWidth={line} strokeLinejoin="round" strokeLinecap="round" />}
     </g>
   );
 };
 
-/** Tapered limb through three joints with a rounded elbow/knee. */
-export const limbPath = (a: P, j: P, b: P, ra: number, rj: number, rb: number, capA = true) => {
-  const pts: { p: P; r: number }[] = [];
-  const s = 0.34;
-  const p1 = { x: lerp(j.x, a.x, s), y: lerp(j.y, a.y, s) };
-  const p2 = { x: lerp(j.x, b.x, s), y: lerp(j.y, b.y, s) };
-  for (let i = 0; i <= 5; i++) { const k = i / 5; pts.push({ p: { x: lerp(a.x, p1.x, k), y: lerp(a.y, p1.y, k) }, r: lerp(ra, rj, k * 0.8) }); }
-  for (let i = 1; i < 8; i++) {
-    const k = i / 8; const u = 1 - k;
-    pts.push({ p: { x: u * u * p1.x + 2 * u * k * j.x + k * k * p2.x, y: u * u * p1.y + 2 * u * k * j.y + k * k * p2.y }, r: rj + (ra - rj) * 0.2 * u * u + (rb - rj) * 0.2 * k * k });
-  }
-  for (let i = 0; i <= 5; i++) { const k = i / 5; pts.push({ p: { x: lerp(p2.x, b.x, k), y: lerp(p2.y, b.y, k) }, r: lerp(rj, rb, 0.2 + k * 0.8) }); }
-  const L: string[] = []; const R: string[] = [];
-  pts.forEach(({ p, r }, i) => {
-    const q = pts[Math.min(i + 1, pts.length - 1)].p; const o = pts[Math.max(i - 1, 0)].p;
-    const len = Math.hypot(q.x - o.x, q.y - o.y) || 1;
-    const nx = -(q.y - o.y) / len; const ny = (q.x - o.x) / len;
-    L.push(`${f1(p.x + nx * r)},${f1(p.y + ny * r)}`); R.unshift(`${f1(p.x - nx * r)},${f1(p.y - ny * r)}`);
-  });
-  const cap = capA ? `A${ra},${ra} 0 0 1 ${L[0]}` : "";
-  return `M${L.join("L")}A${rb},${rb} 0 0 1 ${R[0]}L${R.join("L")}${cap}Z`;
+/** Tapered limb through three joints. Built from overlapping pieces, so even a tight bend has a clean outline. */
+export const limbPath = (a: P, j: P, b: P, ra: number, rj: number, rb: number) => {
+  const p1 = { x: lerp(j.x, a.x, 0.3), y: lerp(j.y, a.y, 0.3) };
+  const p2 = { x: lerp(j.x, b.x, 0.3), y: lerp(j.y, b.y, 0.3) };
+  const mid = { x: (p1.x + p2.x) / 4 + j.x / 2, y: (p1.y + p2.y) / 4 + j.y / 2 };
+  const pts = [{ p: a, r: ra }, { p: p1, r: lerp(rj, ra, 0.24) }, { p: mid, r: rj }, { p: p2, r: lerp(rj, rb, 0.24) }, { p: b, r: rb }];
+  return pts.map(({ p, r }, i) => {
+    const dot = `M${f1(p.x - r)},${f1(p.y)}a${f1(r)},${f1(r)} 0 1 0 ${f1(2 * r)},0a${f1(r)},${f1(r)} 0 1 0 ${f1(-2 * r)},0Z`;
+    if (i === 0) return dot;
+    const o = pts[i - 1]; const len = Math.hypot(p.x - o.p.x, p.y - o.p.y) || 1;
+    const nx = -(p.y - o.p.y) / len; const ny = (p.x - o.p.x) / len;
+    const at = (q: P, k: number) => `${f1(q.x + nx * k)},${f1(q.y + ny * k)}`;
+    return `${dot}M${at(o.p, o.r)}L${at(p, r)}L${at(p, -r)}L${at(o.p, -o.r)}Z`;
+  }).join("");
 };
 
 export const ik = (hip: P, ankle: P, l1: number, l2: number, bend = 1): P => {
