@@ -8,7 +8,7 @@ SR = 48000; R = np.random.default_rng(7)
 TL = json.load(open("timeline.json")); A = {s["id"]: s["start"] for s in TL}; D = {s["id"]: s["d"] for s in TL}
 LN = {l["key"]: (s["start"] + l["a"], s["start"] + l["b"]) for s in TL for l in s["l"]}
 END = TL[-1]["start"] + TL[-1]["d"]; N = int(END * SR) + SR
-bus = {k: np.zeros((N, 2), np.float32) for k in ("music", "sfx", "voice", "amb", "wet", "bigwet")}
+bus = {k: np.zeros((N, 2), np.float32) for k in ("music", "sfx", "foot", "voice", "amb", "wet", "bigwet")}
 T = lambda d: np.arange(int(d * SR)) / SR
 def filt(x, lo=None, hi=None, o=2):
     if lo and hi: s = butter(o, [lo, hi], "band", fs=SR, output="sos")
@@ -156,38 +156,22 @@ t0 = A["morning"]
 for i in range(11): put("sfx", bird(R.uniform(2600, 4300), R.integers(2, 6)), t0 + .5 + i * .95 + R.random() * .4, .45, R.uniform(-.8, .8), wet=.4)
 t0, d = span("diary_find", "diary_game"); n = int(d * SR); cr = np.zeros(n); i = R.integers(0, n - 400, int(d * 9)); cr[i] = R.uniform(-1, 1, len(i)); put("amb", filt(cr, 700, 5000) * 3 + filt(noise(d), hi=130) * .5, t0, .25)
 # ------------------------------------------------------------------ foley
-for w, p, pan in (("s", .2, -.3), ("a", 1.7, 0), ("r", 3.1, .3)):
-    k = 0
-    while True:
-        t = (math.pi / 2 + k * math.pi - p) / 6.2; k += 1
-        if t > D["walk"]: break
-        if t > 0: put("sfx", step("leaf"), A["walk"] + t, .22, pan)
-    for k in range(9): put("sfx", step("leaf"), A["baba_pray"] + .3 + k * .5 + p * .1, .12 * (1 - k * .08), -.5)
-    for k in range(4): put("sfx", step("leaf"), A["reveal"] + .1 + k * .5 + p * .1, .2, pan)
-    for k in range(5): put("sfx", step("wood"), A["door_open"] + 2.4 + k * .5 + p * .13, .22, pan, wet=.5)
+import footsteps as FS
+foot = np.zeros((N, 2), np.float32)
+for t, surf, who, run, gn, pan, room, hall in FS.schedule(A, D):
+    x = FS.make(surf, who, run); t -= .02; put("foot", x, t, gn, pan, wet=room, big=hall); i = int(max(t, 0) * SR); foot[i:i + len(x)] += (x * gn)[:N - i, None]
 put("sfx", creak(2.5, 45, 95), A["door_open"] + .65, .5, -.3, big=.4); put("sfx", creak(1.0, 80, 150, 9), A["door_slam"] + 1.0, .3, -.3, big=.3)
 put("sfx", whoosh(.6), A["door_slam"] + 1.5, .5, -.3); put("sfx", slam(), A["door_slam"] + 2.0, 1.0, -.15, big=.6)
 for i in range(5): put("sfx", whoosh(.35), A["door_slam"] + 3 + i * .1, .22, R.uniform(-.6, .6), wet=.4)
 for i in range(6): put("sfx", step("wood", 1.2), A["door_pull"] + .12 + i * .48, .45, -.2, wet=.4); put("sfx", creak(.25, 90, 160, i), A["door_pull"] + .1 + i * .48, .22, -.2)
 ds = D["steps"]
-for t in (.35, 1.05, 1.75, 2.45, ds - 1.3, ds - .6): put("sfx", filt(step("wood", 2.4), hi=520), A["steps"] + t, 1.0, R.uniform(-.4, .5), big=.55); put("sfx", creak(.3, 60, 110, int(t * 9)), A["steps"] + t + .08, .14, .2, big=.3)
-for t in (.5, 1.3, 2.1, 2.9): put("sfx", step("wood", 2), A["stairs"] + t, .9, .5 - t * .2, big=.5)
-for sh, sp, rate in (("run1", 1.45, 13), ("escape", 1.45, 13.5)):
-    dd = 3.7 if sh == "escape" else D[sh]; k = 0
-    for ph0, pan in (((0, 0), (2, -.4), (4, .4)) if sh == "run1" else ((0, -.1),)):
-        for k in range(40):
-            t = (math.pi / 2 + k * math.pi + ph0) / rate
-            if t < dd: put("sfx", step("wood", 1.1), A[sh] + t, .4, pan, wet=.35)
-for k in range(7): put("sfx", step("wood"), A["same1"] + .05 + k * .13, .38, -.4 + k * .1, wet=.3)
+for t in (1.05, 2.45, ds - .6): put("sfx", creak(.45, 55, 100, int(t * 9)), A["steps"] + t + .1, .16, .2, wet=.3, big=.3)
+for t in (.5, 2.1): put("sfx", creak(.5, 60, 95, int(t * 7)), A["stairs"] + t + .1, .2, .4 - t * .2, wet=.3, big=.2)
 put("sfx", slam(), A["same1"] - .05, .6, -.5, wet=.5)
 for i, q in enumerate((0, 1.15, 2.25, 3.35, 4.4, 5.5)):
     put("sfx", whoosh(.4), A["montage"] + q - .25, .45); 
     if i % 2: put("sfx", slam(), A["montage"] + q - .03, .6, -.4, wet=.5)
-    for k in range(8 - i): put("sfx", step("wood"), A["montage"] + q + .1 + k * .24 / 2 * 1.15, .35, R.uniform(-.3, .3), wet=.3)
 for sh, off, dd in (("run1", 0, D["run1"]), ("same1", 0, D["same1"]), ("montage", 0, D["montage"]), ("alone", 0, 4), ("escape", 0, 3.7), ("outside", 0, 5.6)): put("sfx", pant(dd, 2.4), A[sh] + off, .28, 0)
-for k in range(15):
-    t = (math.pi / 2 + k * math.pi) / 13.5
-    if t < 3.2: put("sfx", step("leaf", 1.5), A["outside"] + t, .5)
 put("sfx", glass(), A["escape"] + 3.68, .75, 0, big=.35); put("sfx", whoosh(1.4), A["escape"] + 3.8, .5)
 for sh, ts, g in (("title", (.55, 3.6), 1), ("reveal", (2.6, 6.1), .95), ("react", (LN["react_1"][0] - A["react"] - .3,), .6)):
     for t in ts: put("sfx", thunder(), A[sh] + t + .05, g * .75)
@@ -264,5 +248,10 @@ v = np.abs(bus["voice"]).max(1); q = int(.02 * SR); ve = np.maximum.reduceat(v, 
 for i, z in enumerate(ve): s = z if z > s else s * .955; o[i] = s
 duck = 1 - .7 * np.clip(np.interp(np.arange(N), np.arange(len(o)) * q, o) * 3, 0, 1)
 for k in bus: print(k, "peak", round(float(np.abs(bus[k]).max()), 2), "rms", round(float(np.sqrt((bus[k] ** 2).mean())), 4))
-mix = (bus["music"] * .62 + w2 * .5) * duck[:, None] + (bus["sfx"] * .8 + bus["amb"] + w1 * .7) * (.2 + .8 * duck)[:, None] + bus["voice"] * 1.25
-mix *= g[:, None]; mix = np.tanh(mix * 1.05) ; mix = mix[:int(END * SR)]; sf.write("build/mix.wav", mix / max(1, np.abs(mix).max()) * .97, SR, subtype="PCM_24"); np.save("build/voice.npy", (bus["voice"][:int(END*SR)]).astype(np.float16))
+# the score steps back while people walk, so the footfalls carry the shot
+dip = np.ones(N, np.float32)
+for sh, q in (("walk", .55), ("baba_pray", .6), ("reveal", .85), ("door_open", .5), ("run1", .7), ("montage", .75), ("escape", .8)):
+    i, j = int(A[sh] * SR), int((A[sh] + (2.2 if sh == "reveal" else D[sh])) * SR); dip[i:j] = q
+dip = fftconvolve(np.pad(dip, SR // 4, mode="edge"), np.hanning(SR // 2) / np.hanning(SR // 2).sum(), "same")[SR // 4:-(SR // 4)].astype(np.float32)
+mix = (bus["music"] * .62 * dip[:, None] + w2 * .5 * dip[:, None]) * duck[:, None] + (bus["sfx"] * .8 + bus["amb"] + w1 * .7) * (.2 + .8 * duck)[:, None] + bus["foot"] * 1.25 * (.45 + .55 * duck)[:, None] + bus["voice"] * 1.25
+mix *= g[:, None]; mix = np.tanh(mix * 1.05) ; mix = mix[:int(END * SR)]; sf.write("build/mix.wav", mix / max(1, np.abs(mix).max()) * .97, SR, subtype="PCM_24"); np.save("build/foot.npy", foot[:int(END*SR), 0]); np.save("build/voice.npy", (bus["voice"][:int(END*SR)]).astype(np.float16))
