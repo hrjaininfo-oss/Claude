@@ -104,7 +104,7 @@ def s04(x):
 
 # ================================================================= SCENE 2
 def s05(x):
-    shop.build(x.c); x.interior = True; a = x.aarav(); w = W.Watch(x.c); w.attach(a); cam = Cam(x.c, 32); pw = lambda t: min(1.25, max(0, t - 15.5) * .55); x.fx(int(1500 * x.q["particles"]), vfx.swirl((0, -.55, .05), int(1500 * x.q["particles"]), .72, 1.75, 1.3, size=.0042, power=pw)); R = vfx.rings(x.c); rim = x.light("AREA", (1.4, -1.8, 2.2), 30, (.45, .62, 1.), .8, "Rim"); rim.rotation_euler = Vector((1.3, -1.2, .9)).to_track_quat("Z", "Y").to_euler()
+    shop.build(x.c); x.interior = True; a = x.aarav(); w = W.Watch(x.c); w.attach(a); cam = Cam(x.c, 32); pw = lambda t: min(1.25, max(0, t - 15.5) * .55); x.fx(int(1500 * x.q["particles"]), vfx.swirl((0, -.55, .05), int(1500 * x.q["particles"]), .72, 1.75, 1.3, size=.0042, power=pw)); R = vfx.rings(x.c); rim = x.light("AREA", (1.4, -1.8, 2.2), 30, (.45, .62, 1.), .8, "Rim"); rim.rotation_euler = Vector((1.3, -1.2, .9)).to_track_quat("Z", "Y").to_euler(); fill = x.light("AREA", (-1.3, .9, 1.8), 14, (1., .80, .58), 1.0, "Fill"); fill.rotation_euler = Vector((-1.3, 1.45, .7)).to_track_quat("Z", "Y").to_euler()
     def up(t, g, f):
         k = ease(t / 1.6); YW = PI + .62; loc = (0, -.55, 0); hp = lin(k, 0, 1, (-.05, -.36, .86), (-.05, -.27, 1.03)); a.set(loc=loc, yaw=YW, handR=(hp, (.2, -1, .12), (0, .3, 1)), handL=K(t, (1.2, tuple(a.rest_hand("L"))), (2.2, (.20, -.25, 1.02))), curlR=.28, curlL=.1, chest=(.05 - .10 * k, 0, 0), head=(.20 - .1 * ease((t - 2) / 1), 0, 0), look=ch2w(loc, YW, (hp[0], hp[1], hp[2] + .05)), brow=.5 + .4 * k, lid=blink(t, .3), mouth={"AA": .35 * k, "Smile": .5}); a.key(f)
         w.set(f, hours=10.15 + 3 * max(0, t - 1.4) ** 2, glow=1.5 + 3 * k, light=.25 + 1.3 * k + .3 * math.sin(g * 9), sec=g % 1); c = ch2w(loc, YW, hp + [0, 0, .06])
@@ -146,17 +146,20 @@ def frozen(x, cars=FROZEN_CARS, crowd=FROZEN_PEOPLE, birds=None, **k):
     x.crowd[:] = [(ch, px, py, yaw, v, ph + .3) for ch, px, py, yaw, v, ph in x.crowd]; return world
 
 
-def petals(x, center, box, n=70, seed=3):
-    """Flower petals hanging in mid-air."""
+def petals(x, center, box, n=70, seed=3, clear=None):
+    """Flower petals hanging in mid-air; clear=(a, b, r) keeps the sight line a-b free of them."""
+    def blocked(p):
+        if clear is None: return False
+        a, b = map(np.array, clear[:2]); d = b - a; return np.linalg.norm(p - a - d * np.clip((p - a) @ d / (d @ d), 0, 1)) < clear[2]
     q = np.random.default_rng(seed); ms = [M.pbr("Marigold", "#ff8a00", .8), M.pbr("PetalR", "#e8265a", .7), M.pbr("Marigold2", "#ffc400", .8)]
     for k in range(3):
         b = Builder()
-        for _ in range(n // 3): c = np.array(center) + (q.random(3) - .5) * 2 * box; R = np.array(Matrix.Rotation(q.random() * 6.28, 3, Vector(q.normal(size=3)).normalized())); s = q.uniform(.014, .030); b.raw((np.array([(-s, 0, 0), (0, -s * .7, s * .35), (s, 0, .2 * s), (0, s * .7, s * .35)]) @ R.T) + c, [[0, 1, 2], [0, 2, 3]], ms[k])
+        for _ in range(n // 3): c = np.array(center) + (q.random(3) - .5) * 2 * box; R = np.array(Matrix.Rotation(q.random() * 6.28, 3, Vector(q.normal(size=3)).normalized())); s = q.uniform(.014, .030); blocked(c) or b.raw((np.array([(-s, 0, 0), (0, -s * .7, s * .35), (s, 0, .2 * s), (0, s * .7, s * .35)]) @ R.T) + c, [[0, 1, 2], [0, 2, 3]], ms[k])
         b.build(f"Petals{k}", x.c)
 
 
 def s08(x):
-    world = frozen(x, crowd=[(1, 5.1, 6.4, 0, .9), (0, 5.3, -1.6, PI, 1.), (2, -5.4, 3, 0, 1.)]); petals(x, (4.9, 2.4, 1.5), (.9, 1.3, .7)); a = x.aarav(); w = W.Watch(x.c); w.attach(a); cam = Cam(x.c, 38); x.fx(240, vfx.dust((4., 1, .5), (6.6, 4, 2.4), 240, size=.004, bright=.5, drift=.01)); fill = x.light("AREA", (3.6, 3.4, 1.9), 22, (1., .82, .6), 1.2); fill.rotation_euler = Vector((-1.9, .9, .6)).to_track_quat("Z", "Y").to_euler()
+    world = frozen(x, crowd=[(1, 5.1, 6.4, 0, .9), (0, 5.3, -1.6, PI, 1.), (2, -5.4, 3, 0, 1.)]); petals(x, (4.9, 2.4, 1.5), (.9, 1.3, .7), clear=((3.65, 1.75, 1.45), (DOOR[0] - .4, DOOR[1], 1.40), .34)); a = x.aarav(); w = W.Watch(x.c); w.attach(a); cam = Cam(x.c, 38); x.fx(240, vfx.dust((4., 1, .5), (6.6, 4, 2.4), 240, size=.004, bright=.5, drift=.01)); fill = x.light("AREA", (3.6, 3.4, 1.9), 22, (1., .82, .6), 1.2); fill.rotation_euler = Vector((-1.9, .9, .6)).to_track_quat("Z", "Y").to_euler()
     def up(t, g, f):
         world(24.25, f); s = min(.75, .55 * t); st = ease((t - .9) / .7); q = walk(a, s, .42); r = {k: (np.array(q[k]) * (1 - st) if k not in ("handL", "handR") else np.array(q[k]) * (1 - st) + (a.rest_hand(k[-1]) + [0, -.02, .02]) * st) for k in q}; yw = K(t, (0, 0), (.8, 0), (1.5, .55), (2.4, -.55), (3.4, .1)); r["head"] = (-.05, 0, yw); r["handR"] = HOLD(-.08, .04, -.10); loc = (DOOR[0] - s, DOOR[1], .15)
         a.set(loc=loc, yaw=-PI / 2, look=ch2w(loc, -PI / 2, (math.sin(yw * 1.5) * 3, -3, 1.5)), brow=K(t, (0, .2), (.7, 1.)), lid=blink(t, .6), curlR=.35, mouth=mouth("aarav", g, {"AA": .25, "OO": .15}), **r); a.key(f); w.set(f, glow=1.6, light=.25); cam.set(f, lin(ease(t / 3.8), 0, 1, (3.35, 1.55, 1.42), (3.95, 1.95, 1.40)), (loc[0], loc[1], 1.30), 42, focus=(loc[0] - .12, loc[1], 1.4), fstop=2.2)
