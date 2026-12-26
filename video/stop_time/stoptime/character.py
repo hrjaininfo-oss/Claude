@@ -374,7 +374,8 @@ def build(p, coll=None):
         c = np.tile(skin_c, (len(v), 1)) * (1 - .10 * np.clip(((v - wr) @ pn / hn - .002) / .02, -1, 1)[:, None] * [-.9, -.8, -.7]); o = from_arrays(f"{nm}_Hand.{s}", vv, ff, [sk], c, coll); set_weights(o, arm, [f"forearm.{s}", f"hand.{s}", f"fingers.{s}", f"tips.{s}", f"thumb.{s}"], w); parts.append(o)
     if limb:
         def bare(q0):
-            q = mir(q0); return S.smin(S.capsule(q, sh, el, .034 * g, .034 * g), S.capsule(q, el, wr, .035 * g, .021 * g), .015)
+            q = mir(q0); dd = S.smin(S.capsule(q, sh, el, .034 * g, .034 * g), S.capsule(q, el, wr, .035 * g, .021 * g), .015)
+            return S.smax(dd, (slv - d * .012).astype(np.float32) @ d.astype(np.float32) - q @ d.astype(np.float32), .004)      # nothing hidden under the sleeve, so skin can never poke through
         v, f = S.mesh(bare, (-X, -.1, wr[2] - .05), (X, .1, p["sh"] + .1), .009 * res); o = from_arrays(f"{nm}_Arms", v, f, [sk], np.tile(skin_c, (len(v), 1)), coll); skin(o, arm, t, arms_b); parts.append(o)
     if out == "frock":
         v, f = S.mesh(lambda q: S.smin(S.capsule(mir(q), hipj, kn, .055, .043), S.capsule(mir(q), kn, an - [0, 0, .02], .043, .031), .015), (-.2, -.12, .03), (.2, .12, hp + .08), .009)

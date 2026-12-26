@@ -356,9 +356,13 @@ def s27(x):
     world = city_set(x, [(1, -2., -30, 5.), (3, -2., -46, 5.)], [(0, 5.9, 12, 0, .8)], water=True); a = x.aarav(); s = x.person(C.GIRL); m = x.person(C.MOTHER); d = x.person(C.FATHER); cam = Cam(x.c, 40); key = x.light("AREA", (2.7, -2.0, 2.2), 45, (1., .82, .58), 1.4); key.rotation_euler = Vector((-2.4, -1.2, .8)).to_track_quat("Z", "Y").to_euler()
     def up(t, g, f):
         world(t + 3, f); pair(a, s, f, g, smile=.35 + .6 * ease(t / 1.2))
-        for ch, x0, y0, x1, y1, o in ((m, 6.35, 2.2, 5.80, .20, 0), (d, 6.5, -2.9, 5.85, -1.02, .4)):
+        for ch, x0, y0, x1, y1, o in ((m, 6.35, 2.2, 5.80, .20, 0), (d, 6.5, -2.9, 5.68, -1.02, .4)):
             T = 1.5 + o * .3; k = ease(t / T); dd = math.hypot(x1 - x0, y1 - y0); yw0 = math.atan2(x1 - x0, -(y1 - y0)); mv = 1 - ease((t - T + .5) / .5); q = walk(ch, dd * k, .6); q = {n: (np.array(v) * mv if n[:4] != "hand" else np.array(v) * mv + ch.rest_hand(n[-1]) * (1 - mv)) for n, v in q.items()}; h = 1 - mv; sg = 1 if ch is m else -1
-            q["spine"] = (.10 * h, 0, 0); q["handL" if ch is d else "handR"] = np.array(q["handL" if ch is d else "handR"]) * (1 - h) + h * np.array([.26 if ch is d else -.26, -.34, 1.04 if ch is d else .82]); q["head"] = (.28 * h, 0, .0)
+            q["spine"] = (.10 * h, 0, 0); q["head"] = (.28 * h, 0, .0)
+            if ch is m: q["handR"] = np.array(q["handR"]) * (1 - h) + h * np.array([-.26, -.34, .82])
+            else:                                                           # father's hand comes to rest on Aarav's shoulder
+                yf = math.atan2(5.0 - x1, y1 + .45); R = lambda v: ch2w((0, 0, 0), -yf, v); mix = lambda a_, b_: tuple(np.array(a_) * (1 - h) + h * np.array(b_)); lift = np.array([0, 0, .16]) * math.sin(math.pi * h)
+                q["handL"] = (tuple(np.array(q["handL"]) * (1 - h) + h * R((5.33 - x1, -.83 - y1, 1.235 - .15)) + lift), mix((.1, -.15, -1), R((-.75, .55, -.30))), mix((-1, 0, 0), R((-.2, .2, -1)))); q["curlL"] = .35 - .15 * h
             ch.set(loc=(x0 + (x1 - x0) * k, y0 + (y1 - y0) * k, .15), yaw=yw0 * (1 - h) + math.atan2(5.0 - x1, y1 + .45) * h, look=(5.1, -.45, 1.15), lid=blink(g, .5 + o), brow=.5, brow_tilt=.4 * (1 - h), mouth={"Smile": .4 + .6 * h}, **q); ch.key(f)
         cam.set(f, lin(ease(t / 3.5), 0, 1, (2.9, -1.05, 1.18), (3.15, -.75, 1.22)), (5.3, -.42, 1.17), 38, focus=(5.1, -.5, 1.2), fstop=2.8)
     return up
