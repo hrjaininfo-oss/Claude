@@ -9,16 +9,18 @@ Blender (as the `bpy` Python module) renders it with the Cycles path tracer.
 
 ```bash
 apt-get install fluidsynth fluid-soundfont-gm ffmpeg
-pip install bpy numpy scipy scikit-image opencv-python-headless OpenEXR pillow mido soundfile kokoro-onnx
+pip install bpy numpy scipy scikit-image opencv-python-headless OpenEXR pillow mido soundfile
 
-python -m stoptime.voice        # 1. Hindi voices + lip-sync data (downloads a 350 MB voice model once)
+python -m stoptime.voice        # 1. Hindi voices + lip-sync data from voice_takes/
 ./render_all.sh                 # 2. all 2,880 frames; safe to stop and restart
 python -m stoptime.audio        # 3. orchestra, sound effects, final mix
 python -m stoptime.post         # 4. fog, bloom, ACES, grade, titles
 ./package.sh                    # 5. picture + sound + subtitles -> MP4
 ```
 
-`bpy` needs the Python version it was built for (5.3 needs Python 3.13). If `kokoro-onnx` does not install beside it, use a second virtual environment for step 1.
+`bpy` needs the Python version it was built for (5.3 needs Python 3.13).
+
+To use human actors, replace `voice_takes/d1.flac` to `d10.flac` with recordings of the same lines, run steps 1 and 2, then delete and re-render the frames where the characters speak.
 
 | Quality | Internal size | Samples | Use |
 |---|---|---|---|
@@ -42,6 +44,7 @@ python -m stoptime.post         # 4. fog, bloom, ACES, grade, titles
 | `stoptime/foliage.py` | instanced trees, bushes, grass, flowers, wind |
 | `stoptime/vfx.py` | particles, rings, shockwave, water, birds, debris |
 | `stoptime/materials.py`, `textures.py` | PBR materials and generated texture maps |
+| `voice_takes/`, `tools/record_voices.py` | the ten Hindi voice takes, and how they were generated |
 | `stoptime/audio.py`, `voice.py` | score, sound design, mix, Hindi speech |
 | `stoptime/post.py` | film finishing |
 
@@ -65,4 +68,4 @@ python -m stoptime.post         # 4. fog, bloom, ACES, grade, titles
 In `.blend` files, characters, cameras, vehicles, rings and lights are keyframed. Sparks and fountain water are computed by Python during rendering, so they stay still when you scrub in Blender.
 
 ## Credits
-Voices: Kokoro TTS (Apache 2.0). Instruments: FluidR3 GM soundfont (MIT). Fonts: Noto Sans Devanagari, Rozha One, Cinzel (SIL OFL).
+Voices: synthetic, generated with AI4Bharat Indic-TTS (native Hindi reference) and VoxCPM2 (Apache 2.0, acting). Instruments: FluidR3 GM soundfont (MIT). Fonts: Noto Sans Devanagari, Rozha One, Cinzel (SIL OFL).

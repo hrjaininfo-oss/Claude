@@ -154,12 +154,13 @@ def main():
     os.makedirs(B, exist_ok=True); score(f"{B}/score.mid"); subprocess.run(["fluidsynth", "-ni", "-q", "-g", "0.55", "-r", str(SR), "-F", f"{B}/score.wav", "-o", "synth.reverb.room-size=0.8", "-o", "synth.reverb.level=0.7", SF2, f"{B}/score.mid"], check=True, stdout=subprocess.DEVNULL)
     m, _ = sf.read(f"{B}/score.wav"); mus = np.zeros((N + 8 * SR, 2)); k = min(len(m), len(mus)); mus[:k] = m[:k]; mus /= np.percentile(np.abs(mus), 99.9); amb, fx = effects(); vo = np.zeros_like(mus); duck = np.ones(len(mus)); t = np.arange(len(mus)) / SR
     for i, t0, who, *_ in LINES:
-        a, sr = sf.read(f"{B}/voice/{i}.wav"); a = resample(a, int(len(a) * SR / sr)); a = filt(a, 90); a = np.tanh(a / (np.sqrt((a ** 2).mean()) + 1e-9) * .22) * .85; s = np.zeros((len(a) + 2 * SR, 2)); s[:len(a)] = a[:, None]
-        if who == "watch": low = np.interp(np.arange(len(a)), np.arange(len(a)) + 60 * np.sin(np.arange(len(a)) / SR * 5), a); s[:len(a), 0] += .5 * low; s[960:960 + len(a), 1] += .5 * a; s = reverb(s, 3.2, .55, 3500)
+        a, sr = sf.read(f"{B}/voice/{i}.wav"); a = resample(a, int(len(a) * SR / sr)); a = filt(a, 90); a = a + .35 * filt(a, 2200, 6000); a = a / (np.sqrt((a ** 2).mean()) + 1e-9) * .17; a = np.where(np.abs(a) > .6, np.sign(a) * (.6 + .3 * np.tanh((np.abs(a) - .6) / .3)), a);      # presence lift, level match, soft peak limit only
+        s = np.zeros((len(a) + 2 * SR, 2)); s[:len(a)] = a[:, None]
+        if who == "watch": low = np.interp(np.arange(len(a)), np.arange(len(a)) + 60 * np.sin(np.arange(len(a)) / SR * 5), a); s[:len(a), 0] += .25 * low; s[960:960 + len(a), 1] += .25 * a; s = reverb(s, 2.6, .26, 3500)
         elif who == "aarav_vo": s = reverb(s, 1.8, .16)
-        else: s = reverb(s, 1.1 if t0 < 45 else 1.6, .13 if t0 < 90 else .10)
-        j = int(t0 * SR); vo[j:j + len(s)] += s[:len(vo) - j]; duck = np.minimum(duck, np.interp(t, [t0 - .25, t0, t0 + len(a) / SR, t0 + len(a) / SR + .6], [1, .42, .42, 1]))
-    fade = np.interp(t, [0, .6, 118.9, 120], [0, 1, 1, 0])[:, None]; mix = (mus * .50 * duck[:, None] + amb * .30 * (.6 + .4 * duck[:, None]) + fx * .42 * (.55 + .45 * duck[:, None]) + vo * .95) * fade; mix = mix[:N]; mix = np.tanh(mix / np.percentile(np.abs(mix), 99.95) * .95); sf.write(f"{B}/mix_raw.wav", mix * .9, SR)
+        else: s = reverb(s, 1.1 if t0 < 45 else 1.6, .07 if t0 < 90 else .06)
+        j = int(t0 * SR); vo[j:j + len(s)] += s[:len(vo) - j]; duck = np.minimum(duck, np.interp(t, [t0 - .25, t0, t0 + len(a) / SR, t0 + len(a) / SR + .6], [1, .13, .13, 1]))
+    fade = np.interp(t, [0, .6, 118.9, 120], [0, 1, 1, 0])[:, None]; mix = (mus * .50 * duck[:, None] + amb * .30 * (.3 + .7 * duck[:, None]) + fx * .42 * (.08 + .92 * duck[:, None]) + vo * 1.4) * fade; mix = mix[:N]; mix = np.tanh(mix / np.percentile(np.abs(mix), 99.95) * .95); sf.write(f"{B}/mix_raw.wav", mix * .9, SR)
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", f"{B}/mix_raw.wav", "-af", "loudnorm=I=-15:TP=-1.2:LRA=13", "-ar", str(SR), f"{B}/mix.wav"], check=True)
 
 

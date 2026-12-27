@@ -23,16 +23,14 @@ SHOTS = [
 
 # id, start, speaker, Hindi, English
 LINES = [
-    ("d1", 12.15, "aarav", "अरे वाह! ये घड़ी, कितनी सुंदर है!", "Wow! This watch... it's so beautiful!"),
-    ("d2", 26.9, "aarav", "ये क्या? सब कुछ, रुक गया!", "What? Everything... has stopped!"),
+    ("d1", 12.15, "aarav", "अरे वाह! ये घड़ी कितनी सुंदर है!", "Wow! This watch... it's so beautiful!"),
+    ("d2", 26.9, "aarav", "ये क्या? सब कुछ रुक गया!", "What? Everything... has stopped!"),
     ("d3", 46.2, "aarav", "पूरी दुनिया थम गई। सिर्फ़ मैं चल सकता हूँ!", "The whole world is still. Only I can move!"),
     ("d4", 56.6, "aarav", "मैं समय को रोक सकता हूँ!", "I can stop time!"),
     ("d5", 64.9, "aarav", "गुड़िया! वहाँ मत जाओ!", "Gudiya! Don't go there!"),
     ("d6", 72.5, "aarav", "नहीं! रुक जाओ!", "No! Stop!"),
     ("d7", 81.4, "watch", "सिर्फ़ एक मौका बाकी है।", "Only one chance is left."),
-    ("d8", 86.1, "aarav", "एक आख़िरी मौका। मेरी बहन के लिए।", "One last chance. For my sister."),
+    ("d8", 86.1, "aarav", "एक आख़िरी मौका, मेरी बहन के लिए।", "One last chance. For my sister."),
     ("d9", 108.9, "sister", "भैया! आपने मुझे बचा लिया!", "Brother! You saved me!"),
     ("d10", 112.5, "aarav_vo", "असली ताकत दुनिया को रोकने में नहीं, किसी की ज़िंदगी बचाने में है।", "True power is not in stopping the world, but in saving someone's life."),
 ]
-# Kokoro voice, speed, pitch shift (semitones), max seconds
-VOICES = {"aarav": ("hf_beta", .90, -1.0), "aarav_vo": ("hf_beta", .82, -1.0), "sister": ("hf_alpha", 1.0, 3.0), "watch": ("hm_omega", .74, -4.0)}
