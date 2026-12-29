@@ -18,6 +18,11 @@ def cer(a, b):
         p = d.copy(); d[0] = i
         for j, y in enumerate(b, 1): d[j] = min(p[j] + 1, d[j - 1] + 1, p[j - 1] + (x != y))
     return d[-1] / max(len(a), 1)
+def calm(y, sr, txt, who):
+    """ease hurried lines to an unhurried pace (pitch and formants kept): easier to follow on a phone speaker"""
+    import subprocess; cps = len(txt.replace(" ", "")) / (len(y) / sr); goal = 9.2 if who == "narrator" else 9.8; t = max(.86, goal / cps)
+    if t > .985: return y
+    q = subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "f32le", "-ar", str(sr), "-ac", "1", "-i", "-", "-af", f"rubberband=tempo={t:.4f}:formant=preserved:pitchq=quality:transients=smooth", "-f", "f32le", "-"], input=y.astype(np.float32).tobytes(), capture_output=True, check=True).stdout; return np.frombuffer(q, np.float32).copy()
 def logits(w):
     with torch.no_grad(): return torch.log_softmax(net(proc(w, sampling_rate=16000, return_tensors="pt").input_values).logits[0], -1).numpy()
 def viterbi(lp, ids):
@@ -55,7 +60,7 @@ for l in [l for p in SCRIPT["parts"] for l in p["lines"]]:
         w = librosa.resample(y, orig_sr=sr, target_sr=16000); w = (w - w.mean()) / (w.std() + 1e-6); lp = logits(w); hyp = norm(proc.batch_decode(lp.argmax(-1)[None])[0]); c = cer(txt, hyp); cps = len(txt) / (len(y) / sr); pen = c + max(0, cps - 17) * .03 + max(0, 6.5 - cps) * .06; j = JUDGE.get(f"{l['id']}_t{k}", [0, 0]); pen += 2 * j[0] - .5 * j[1]
         if best is None or pen < best[0]: best = (pen, c, k, y, sr, lp, hyp)
     if best is None: continue
-    pen, c, k, y, sr, lp, hyp = best; ids = [(i, VOC[ch] if ch != " " else BAR) for i, ch in enumerate(txt) if (ch == " " and BAR is not None) or ch in VOC]; al = viterbi(lp, [q for _, q in ids]); seg = [None] * len(txt)
+    pen, c, k, y, sr, lp, hyp = best; y = calm(y, sr, txt, l["who"]); w = librosa.resample(y, orig_sr=sr, target_sr=16000); lp = logits((w - w.mean()) / (w.std() + 1e-6)); ids = [(i, VOC[ch] if ch != " " else BAR) for i, ch in enumerate(txt) if (ch == " " and BAR is not None) or ch in VOC]; al = viterbi(lp, [q for _, q in ids]); seg = [None] * len(txt)
     for (i, _), s in zip(ids, al): seg[i] = s
     y = y / (np.abs(y).max() + 1e-6) * .9; fd = int(.012 * sr); y[:fd] *= np.linspace(0, 1, fd); y[-fd * 4:] *= np.linspace(1, 0, fd * 4); sf.write(f"{OUT}/{l['id']}.wav", y, sr); vis, env = visemes(txt, seg, len(y) / sr, y, sr)
     res[l["id"]] = dict(dur=round(len(y) / sr, 3), take=k, cer=round(float(c), 3), vis=vis.tolist(), env=env.tolist()); print(l["id"], "take", k, "cer %.2f" % c, "%.1fs" % (len(y) / sr), hyp, flush=True); json.dump(res, open(f"{OUT}/lines.json", "w"))

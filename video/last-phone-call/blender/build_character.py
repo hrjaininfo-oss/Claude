@@ -454,6 +454,13 @@ def build(name, preview=False):
         add_morphs(o, c0, dd)
     part("lashes", [f"helper-{s}-eyelashes-{i}" for s in "lr" for i in (1, 2)], mat("lash", (.01, .008, .007)))
     part("teeth", ["helper-upper-teeth", "helper-lower-teeth"], mat("teeth", (.75, .70, .60), .25)); part("tongue", ["helper-tongue"], mat("tongue", (.45, .12, .11), .3), back=.0055)
+    # inside of the mouth: a dark bowl behind the teeth, open towards the lips
+    q = v[np.concatenate([grp_verts("helper-upper-teeth"), grp_verts("helper-lower-teeth")])]; lo, hi = q.min(0), q.max(0); kk = H["k"]; mc = (lo + hi) / 2; rx, ry = (hi[0] - lo[0]) / 2 - .0035 * kk, (hi[1] - lo[1]) / 2 + .006 * kk; zf, zb = hi[2] - .0105 * kk, lo[2] - .012 * kk; bvv, bf = [], []
+    for i in range(9):
+        t = i / 8; r = np.sqrt(max(0, 1 - t ** 2.6))
+        for j in range(28): a = j / 28 * 2 * np.pi; bvv.append([mc[0] + rx * r * np.cos(a), mc[1] - .004 * kk + ry * r * np.sin(a), zf + (zb - zf) * t - .021 * kk * np.cos(a) ** 2 * (1 - t)])
+        if i: bf += [[(i - 1) * 28 + j, (i - 1) * 28 + (j + 1) % 28, i * 28 + (j + 1) % 28, i * 28 + j] for j in range(28)]
+    o = new_mesh("mouthbag", np.array(bvv), bf, np.zeros((len(bf) * 4, 2))); o.data.materials.append(mat("mouthbag", (.03, .006, .005), .9)); bind_one(o, rig, "head")
     for s, ctr in (("l", H["eL"]), ("r", H["eR"])):
         ev = v[grp_verts(f"helper-{s}-eye")]; r = np.linalg.norm(ev - ctr, axis=1).max() * .985
         bpy.ops.mesh.primitive_uv_sphere_add(segments=40, ring_count=24, radius=r, location=(0, 0, 0)); o = bpy.context.object; o.name = f"eye_{s}"; q = get_co(o.data)
