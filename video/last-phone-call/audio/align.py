@@ -49,7 +49,7 @@ for l in [l for p in SCRIPT["parts"] for l in p["lines"]]:
     for k in range(8):
         f = f"{VO}/{l['id']}_t{k}.wav"
         if not os.path.exists(f): continue
-        y, sr = sf.read(f, dtype="float32"); yt, ix = librosa.effects.trim(y, top_db=38, frame_length=1024, hop_length=256); a, b = max(0, ix[0] - int(.03 * sr)), min(len(y), ix[1] + int(.10 * sr)); y = y[a:b]
+        y, sr = sf.read(f, dtype="float32"); yt, ix = librosa.effects.trim(y, top_db=38, frame_length=1024, hop_length=256); a, b = max(0, ix[0] - int(.03 * sr)), min(len(y), ix[1] + int(.10 * sr)); y = y[a:b]; iv = librosa.effects.split(y, top_db=34, frame_length=1024, hop_length=256); mx = int(.62 * sr); y = np.concatenate([np.concatenate([y[p:q], y[q:(iv[i + 1][0] if i + 1 < len(iv) else len(y))] if i + 1 >= len(iv) or iv[i + 1][0] - q <= mx else np.concatenate([y[q:q + mx // 2], y[iv[i + 1][0] - mx // 2:iv[i + 1][0]]])]) for i, (p, q) in enumerate(iv)])
         w = librosa.resample(y, orig_sr=sr, target_sr=16000); w = (w - w.mean()) / (w.std() + 1e-6); lp = logits(w); hyp = norm(proc.batch_decode(lp.argmax(-1)[None])[0]); c = cer(txt, hyp); cps = len(txt) / (len(y) / sr); pen = c + max(0, cps - 17) * .03 + max(0, 6.5 - cps) * .06
         if best is None or pen < best[0]: best = (pen, c, k, y, sr, lp, hyp)
     if best is None: continue

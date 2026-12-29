@@ -53,8 +53,8 @@ def speak(prefix="", takes=2):
     torch.set_num_threads(int(os.environ.get("THREADS", 4)))
     m = ChatterboxMultilingualTTS.from_pretrained("cpu")
     for l in lines:
-        if not l["id"].startswith(prefix): continue
-        for k in range(takes):
+        if not l["id"].startswith(tuple(prefix.split(","))): continue
+        for k in (range(takes) if isinstance(takes, int) else takes):
             out = f"{WORK}/{l['id']}_t{k}.wav"
             if os.path.exists(out): continue
             t = time.time(); torch.manual_seed(100 + 17 * k)
@@ -67,4 +67,4 @@ def speak(prefix="", takes=2):
 if __name__ == "__main__":
     c = sys.argv[1]
     if c == "refs": refs()
-    elif c == "speak": speak(*sys.argv[2:3])
+    elif c == "speak": speak(sys.argv[2] if len(sys.argv) > 2 else "", [int(x) for x in sys.argv[3].split(",")] if len(sys.argv) > 3 else 2)

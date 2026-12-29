@@ -1,6 +1,6 @@
 // The film runtime: builds the timeline from the recorded voices, evaluates the active shot for any time t,
 // and composites captions / titles. Any frame can be rendered independently, so rendering is parallel and resumable.
-import * as T from 'three'; import { G } from './glsl.js'; import * as S from './screens.js'; import { FACE, blend, visemeFace, blinkAt, lerp, clamp, ease, wob, noise } from './character.js'; import * as Po from './poses.js';
+import * as T from 'three'; import { G } from './glsl.js'; import * as S from './screens.js'; import { Character, FACE, blend, visemeFace, blinkAt, lerp, clamp, ease, wob, noise } from './character.js'; import * as Po from './poses.js';
 export const FPS = 24;
 export const sm = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
 export const v3 = (a, b, t) => a.map((x, i) => lerp(x, b[i], t));
@@ -27,8 +27,8 @@ export class Film {
   phoneGlow(k = 1, c = [.45, .68, 1], off = .07, ear = 0) { if (ear) { off = .016; k *= .10; } const w = this.w, m = w.phone.matrix; w.phone.updateMatrix && w.phone.matrixAutoUpdate && w.phone.updateMatrix(); const p = new T.Vector3(0, .01, off).applyMatrix4(m); w.phoneL.position.copy(p); w.phoneL.color.setRGB(...c); w.phoneL.intensity = .085 * k; w.phoneL.distance = ear ? .12 : 0; }
   shotAt(part, t) { const s = this.parts[part].shots; let i = 0; while (i < s.length - 1 && t >= s[i + 1].s) i++; return s[i]; }
   pose(part, t, sub, shot) {
-    const P = this.P = this.parts[part], w = this.w, E = this.E; shot ||= this.shotAt(part, t); const x = t - shot.s, u = clamp(x / shot.d); w.reset(); w.use(shot.set);
-    Object.assign(E.fx, { exposure: 2.6, bloom: .5, vignette: .55, grain: .05, ca: .0014, glitch: 0, sat: .96, tint: [1, 1, 1], contrast: 1.06, fade: 0, white: 0, distort: .03, ao: .8, fog: .02, fogCol: [.35, .5, .8], fogAmb: .02, fogNoise: .6, scan: 0, pulse: 0, lensDirt: .3 }, shot.set === 'hospital' ? { exposure: 1.3, fog: .010, vignette: .42, sat: .9 } : shot.set === 'exterior' ? { exposure: 2.6, fog: .012 } : {});
+    const P = this.P = this.parts[part], w = this.w, E = this.E; shot ||= this.shotAt(part, t); const x = t - shot.s, u = clamp(x / shot.d); Character.sub = sub; w.reset(); w.use(shot.set);
+    Object.assign(E.fx, { exposure: 3.1, bloom: .5, vignette: .55, grain: .05, ca: .0014, glitch: 0, sat: .96, tint: [1, 1, 1], contrast: 1.06, fade: 0, white: 0, distort: .03, ao: .8, fog: .02, fogCol: [.35, .5, .8], fogAmb: .02, fogNoise: .6, scan: 0, pulse: 0, lensDirt: .3 }, shot.set === 'hospital' ? { exposure: 1.3, fog: .010, vignette: .42, sat: .9 } : shot.set === 'exterior' ? { exposure: 2.6, fog: .012 } : {});
     const c = { w, E, P, t, x, u, d: shot.d, sub, film: this, at: P.at, say: k => { const l = P.L[`p${part}_${k}`]; return clamp((t - l.s) / (l.e - l.s)); }, on: k => { const l = P.L[`p${part}_${k}`]; return t >= l.s && t < l.e; } }; shot.act(c);
     const cm = (typeof shot.cam === 'function' ? shot.cam(u, c) : shot.cam), h = shot.hand ?? .6, C = E.camera; const n = (s, f = .5) => wob(t, s, f); C.position.set(cm.p[0] + n(11) * .010 * h, cm.p[1] + n(12) * .010 * h, cm.p[2] + n(13) * .010 * h); C.up.set(0, 1, 0); const l = new T.Vector3(cm.l[0] + n(14, .7) * .010 * h, cm.l[1] + n(15, .7) * .012 * h, cm.l[2]); if (cm.shake) { const s = cm.shake; C.position.x += noise(t * 17, 1) * s; C.position.y += noise(t * 19, 2) * s; l.y += noise(t * 16, 3) * s; } C.lookAt(l); C.rotateZ(cm.r || 0); C.fov = cm.f; C.near = cm.near || .03;
     E.fx.focus = cm.foc ?? (shot.focus ? C.position.distanceTo(new T.Vector3(...(typeof shot.focus === 'function' ? shot.focus(c) : shot.focus))) : C.position.distanceTo(l)); E.fx.aperture = cm.ap ?? shot.ap ?? .010; shot.post?.(c, E.fx);

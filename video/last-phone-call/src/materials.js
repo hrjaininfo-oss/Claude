@@ -57,7 +57,7 @@ export function skin({ tone = [.46, .265, .165], beard = .55, age = 0, uniforms 
     frag: `{vec3 c=uTone;float k=uEyeP.w;float n=fbm(vR*22.),n2=vn(vR*140.);c*=.90+.24*n;c=mix(c,c*vec3(1.10,.92,.86),smoothstep(.45,.7,vn(vR*60.))*.35);
       c=mix(c,c*vec3(1.20,.74,.66),clamp(vM.z*(.55+uFlush*.6),0.,1.));c=mix(c,c*vec3(.60,.52,.55),vM.w*.62);c=mix(c,vec3(.36,.135,.115)*(.85+.3*n2)*mix(1.,.8,uAge),smoothstep(.25,.8,vM.x)*.80);
       float st=smoothstep(.50,.86,vn(vR*980.)*.6+vn(vR*1900.)*.55);c=mix(c,c*vec3(.50,.50,.56),vM.y*uBeard*(.42+.45*st));c*=1.-.09*smoothstep(.62,.82,vn(vR*300.))*(.3+uAge);
-      c=mix(c,vec3(.018,.013,.011),smoothstep(.22,.85,vM2.x+.35*(vn(vR*vec3(700.,160.,700.))-.5))*.90);c=mix(c,vec3(.20,.035,.035),smoothstep(.35,.7,vM2.y));c=mix(c,vec3(.55,.36,.30),vM2.z*.6);
+      c=mix(c,vec3(.018,.013,.011),smoothstep(.22,.85,vM2.x+.35*(vn(vR*vec3(700.,160.,700.))-.5))*.90*(1.-smoothstep(.02,.2,vM2.w)));c=mix(c,vec3(.20,.035,.035),smoothstep(.35,.7,vM2.y));c=mix(c,vec3(.55,.36,.30),vM2.z*.6);
       float g=dot(c,vec3(.33));c=mix(c,vec3(g)*vec3(1.08,1.02,1.02)*1.12,uPale*.6);diffuseColor.rgb=c;}`,
     rough: `{float tz=exp(-pow(vR.x/(.020*uEyeP.w),2.))*smoothstep(-.06,.0,vR.y-uEyeP.y+.05);roughnessFactor=.56-.10*tz-.16*smoothstep(.3,.8,vM.x)+.12*vM.y+.25*vM2.x;roughnessFactor=mix(roughnessFactor,.26,uSweat*(.45+.55*smoothstep(.45,.65,vn(vR*95.))));
       vec2 e=vec2(abs(vR.x)-uEyeP.x*1.02,vR.y-uEyeP.y)/uEyeP.w;float tr=smoothstep(.0042,.0015,abs(e.x+.004*sin(e.y*120.)))*smoothstep(-.008,-.014,e.y)*step(-.075*uTear-.01,e.y);roughnessFactor=mix(roughnessFactor,.07,tr*step(.01,uTear));roughnessFactor=mix(roughnessFactor,.62,smoothstep(.15,.5,vM2.y));}`,
@@ -83,13 +83,13 @@ export function hair(color = [.016, .011, .009], strands = 6, dens = 1, grey = 0
       ` });
 }
 // ---------------------------------------------------------------- eyes, mouth, cloth
-export function eye(iris = [.17, .075, .03]) {
+export function eye(iris = [.095, .040, .016]) {
   const u = { uIris: { value: new T.Vector3(...iris) }, uPupil: { value: .17 }, uUp: { value: new T.Vector3(0, 1, 0) }, uVein: { value: .35 }, uDead: { value: 0 } }; const m = std({ color: 0xffffff, roughness: .06 }); m.userData.u = u;
   return patch(m, 'eye', { uniforms: u, spec: 1.6, vpars: 'attribute vec3 _local;varying vec3 vL;', vert: 'vL=_local;', fpars: 'varying vec3 vL;uniform vec3 uIris,uUp;uniform float uPupil,uVein,uDead;float gIris;',
     frag: `{vec3 l=normalize(vL);float r=l.z>0.?length(l.xy):2.;float a=atan(l.y,l.x);const float R=.505;float n=vn(vec3(l.xy*9.,1.));vec3 sc=vec3(.60,.565,.53);float ve=smoothstep(.50,.55,vn2(vec2(a*7.+vn2(l.xy*8.)*3.,r*5.)))*smoothstep(.55,1.,r);sc=mix(sc,vec3(.52,.16,.13),ve*uVein*.5);sc=mix(sc,vec3(.52,.30,.26),smoothstep(.7,1.05,abs(l.x))*.55);
       float fi=vn2(vec2(a*22.,r*7.))*.6+vn2(vec2(a*60.,r*5.+3.))*.4;float q=r/R;vec3 ir=uIris*(.45+1.5*fi)*mix(1.35,.55,smoothstep(.45,1.,q));ir=mix(ir,uIris*2.1+.02,smoothstep(.62,.42,q)*smoothstep(.30,.45,q)*.5);ir*=1.-.88*smoothstep(.80,1.,q);ir=mix(ir,vec3(.004),smoothstep(uPupil+.035,uPupil-.02,r));ir=mix(ir,vec3(.003),uDead);
       gIris=smoothstep(R+.035,R-.03,r);vec3 c=mix(sc,ir,gIris);vec3 wn=inverseTransformDirection(normalize(vNormal),viewMatrix);float up=dot(wn,uUp);c*=1.-.72*smoothstep(.02,.52,up)-.25*smoothstep(-.25,-.6,up);diffuseColor.rgb=c;}`,
-    normal: '{vec3 l=normalize(vL);float r=l.z>0.?length(l.xy):2.;}', out: 'outgoingLight+=diffuseColor.rgb*gIris*uDead*0.;' });
+    normal: '{vec3 l=normalize(vL);float r=l.z>0.?length(l.xy):2.;}', out: '{vec3 V=normalize(vViewPosition),Rf=reflect(-V,normalize(normal));float lit=clamp(dot(reflectedLight.directDiffuse+reflectedLight.indirectDiffuse,vec3(3.)),0.,1.);float g1=smoothstep(.972,.984,dot(Rf,normalize(vec3(-.38,.50,.80)))),g2=smoothstep(.985,.993,dot(Rf,normalize(vec3(.42,-.30,.86))));outgoingLight+=vec3(.75,.88,1.)*(g1*.55+g2*.10)*(.12+.88*lit)*(1.-uDead*.75);}' });
 }
 export const lash = () => { const m = std({ color: 0x050403, roughness: .7, side: T.DoubleSide }); return patch(m, 'lash', { spec: .1, vpars: 'attribute vec2 huv;varying vec2 vHU;', vert: 'vHU=huv;', fpars: 'varying vec2 vHU;', frag: '{float x=vHU.x*15.+.5*sin(vHU.x*31.)+vHU.y*.5;float id=floor(x);float ln=.55+.45*h11(id+40.);float f=abs(fract(x)-.5)*2.;float a=smoothstep(.42*(1.15-vHU.y/ln),.10*(1.-vHU.y/ln),f)*step(vHU.y,ln);a=max(a,smoothstep(.10,.0,vHU.y)*.8);if(a<h21(gl_FragCoord.xy+uSeed*9.1))discard;}' }); };
 export const mouthMat = (c, r) => patch(std({ color: new T.Color(...c), roughness: r }), 'mouth', { spec: .5, amb: 'irradiance*=.45;', out: 'outgoingLight*=.28;' });

@@ -260,7 +260,7 @@ def make_hair(v, H, bv, style, Lm):
         L = k * Lm * (.011 + .030 * topw + .012 * topw * smoothstep(60, 0, np.abs(az))); lift = .10 + .55 * topw
         lift += .30 * topw * smoothstep(50, 5, np.abs(az)); grav = .13 * np.ones(n)
     elif style == "side":
-        flow = np.stack([np.sign(p[:, 0] + .03 * k) * .07 * k, -.02 * k * np.ones(n), -.035 * k * np.ones(n)], 1); L = k * Lm * (.018 + .034 * topw); lift = .25 + .3 * topw; grav = .2 * np.ones(n)
+        flow = np.stack([np.sign(p[:, 0] + .03 * k) * .07 * k, -.02 * k * np.ones(n), -.035 * k * np.ones(n)], 1); wb = (topw * smoothstep(150, 95, np.abs(az)))[:, None]; dn = flow * [1, .6, 1] * 0 + (p - crown) * [.55, 1, .55]; flow = flow * wb + dn * (1 - wb); L = k * Lm * (.018 + .034 * topw); lift = .25 + .3 * topw; grav = .2 * np.ones(n)
     else:
         knot = np.array([0, H["eye"][1] + .02 * k, H["back"] - .012 * k]); flow = knot - p; L = np.minimum(np.linalg.norm(flow, axis=1) * 1.05, .13 * k); lift = .04 * np.ones(n); grav = .02 * np.ones(n)
     clump = np.round(p / (.011 * k)); hsh = np.sin(clump @ np.array([12.9898, 78.233, 37.719])) * 43758.5453; hs = hsh - np.floor(hsh)

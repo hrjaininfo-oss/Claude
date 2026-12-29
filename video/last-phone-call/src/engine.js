@@ -72,7 +72,8 @@ export class Engine {
       world(ts, s); c.aspect = this.W / this.H; c.updateProjectionMatrix(); c.updateMatrixWorld();
       const lights = this.lights || []; const home = lights.map(l => l.position.clone());
       lights.forEach((l, i) => { const a = 6.283 * halton(s + 1 + i * 3, 2), q = (l.userData.size ?? .03) * Math.sqrt(halton(s + 1, 3)); l.position.x += Math.cos(a) * q; l.position.y += Math.sin(a) * q; l.position.z += Math.cos(a * 2 + 1) * q; l.updateMatrixWorld(); l.target.updateMatrixWorld(); });
-      r.shadowMap.needsUpdate = true;
+      // shadow maps: all live lights on the first pass, then two of them per pass in rotation (soft penumbrae still integrate over the frame)
+      r.shadowMap.needsUpdate = true; const live = lights.filter(l => l.intensity > 0 || !l.shadow.map); lights.forEach(l => { const k = live.indexOf(l), up = k >= 0 && (s === 0 || live.length <= 2 || (k + s) % Math.ceil(live.length / 2) === 0); l.shadow.autoUpdate = false; l.shadow.needsUpdate = up; });
       for (const p of this.planars) if (p.active) { p.render(this); }
       c.setViewOffset(this.w, this.h, jx, jy, this.w, this.h); c.updateProjectionMatrix();
       r.setRenderTarget(this.main); r.setClearColor(this.bg ?? 0x000000, 1); r.clear(); r.render(scene, c);

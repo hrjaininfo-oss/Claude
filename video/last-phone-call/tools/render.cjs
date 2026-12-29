@@ -1,0 +1,19 @@
+// Resumable parallel frame renderer.
+//   node tools/render.cjs <part|all> [--procs 4] [--ss 4] [--scale .75] [--shots 1.09,1.10] [--force] [--minutes 110]
+// Frames go to out/frames/p<part>/00001.jpg; existing frames are skipped, so an interrupted render simply continues.
+const { fork } = require('child_process'), fs = require('fs'), path = require('path'), { launch } = require('./server.cjs'), R = path.resolve(__dirname, '..');
+const A = process.argv.slice(2), opt = (k, d) => { const i = A.indexOf('--' + k); return i < 0 ? d : (A[i + 1]?.startsWith('--') || A[i + 1] === undefined ? true : A[i + 1]); };
+const file = (p, f) => path.join(R, 'out/frames/p' + p, String(f).padStart(5, '0') + '.jpg');
+if (process.env.TLPC_WORKER) (async () => {
+  const c = JSON.parse(process.env.TLPC_WORKER), { b, p } = await launch(`render&ss=${c.ss}&scale=${c.scale}`, c.port, { env: { LP_NUM_THREADS: String(c.threads) } }); const er = await p.evaluate('window.filmError'); if (er) { console.error(er); process.exit(1); }
+  await p.evaluate(`window.grab=async(pt,t)=>{film.frame(pt,t);const c=document.getElementById('c');const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.96));const a=new Uint8Array(await b.arrayBuffer());let s='';for(let i=0;i<a.length;i+=32768)s+=String.fromCharCode(...a.subarray(i,i+32768));return btoa(s)}`);
+  process.on('message', async m => { if (m === 'end') { await b.close(); process.exit(0); } try { const d = await p.evaluate(([q, t]) => window.grab(q, t), [m.p, (m.f - 1) / 24]); fs.writeFileSync(file(m.p, m.f) + '.tmp', Buffer.from(d, 'base64')); fs.renameSync(file(m.p, m.f) + '.tmp', file(m.p, m.f)); process.send({ ok: m }); } catch (e) { console.error('frame', m, e.message.slice(0, 300)); process.exit(1); } }); process.send({ ready: 1 });
+})(); else (async () => {
+  const TL = JSON.parse(fs.readFileSync(path.join(R, 'production/timeline.json'))), want = A[0] === 'all' || !A[0] ? TL.map(p => p.id) : A[0].split(',').map(Number), only = opt('shots', '') ? String(opt('shots', '')).split(',') : null, Q = [];
+  for (const p of TL.filter(p => want.includes(p.id))) { fs.mkdirSync(path.join(R, 'out/frames/p' + p.id), { recursive: true }); const N = Math.round(p.dur * 24); for (let f = 1; f <= N; f++) { const t = (f - 1) / 24, s = p.shots.find(s => t >= s.s && t < s.e); if (only && !(s && only.includes(s.id))) continue; if (!opt('force') && fs.existsSync(file(p.id, f))) continue; Q.push({ p: p.id, f }); } }
+  const n = +opt('procs', 4), t0 = Date.now(), lim = +opt('minutes', 1e9) * 6e4; let done = 0, alive = 0; console.log('frames to render', Q.length); if (!Q.length) return;
+  // hand out runs of 24 consecutive frames so each worker stays inside one shot
+  const runs = []; while (Q.length) runs.push(Q.splice(0, 24)); const take = w => { if (!w.run?.length) w.run = Date.now() - t0 > lim ? null : runs.shift(); return w.run?.shift(); };
+  const start = i => { const w = fork(__filename, [], { env: { ...process.env, TLPC_WORKER: JSON.stringify({ ss: +opt('ss', 4), scale: +opt('scale', .75), threads: +opt('threads', 1), port: 8400 + i + (Date.now() % 50) * 8 }) } }); alive++; w.on('message', m => { if (m.ok) { done++; w.cur = null; if (done % 48 === 0) { const left = runs.reduce((a, r) => a + r.length, 0); console.log(new Date().toISOString().slice(11, 19), done, 'done', ((Date.now() - t0) / done / 1000).toFixed(2), 's/frame', left, 'left, eta', ((Date.now() - t0) / done * left / 6e4).toFixed(0), 'min'); } } const j = take(w); if (j) { w.cur = j; w.send(j); } else w.send('end'); }); w.on('exit', c => { alive--; if (c) { if (w.cur) (w.run ||= []).unshift(w.cur); if (w.run?.length) runs.unshift(w.run); if ((start.n = (start.n || 0) + 1) < 12) start(i); } if (!alive) console.log('finished', done, 'frames in', ((Date.now() - t0) / 6e4).toFixed(1), 'min'); }); };
+  for (let i = 0; i < n; i++) start(i);
+})();
