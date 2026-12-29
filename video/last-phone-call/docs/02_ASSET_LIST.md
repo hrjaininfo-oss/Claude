@@ -37,6 +37,8 @@ Two-storey house with lit window, street lamp, wet path, two tree types, bushes,
 
 `brick`, `concrete`, `doorpaint`, `fabric`, `floor`, `knit`, `metal`, `plaster`, `rug`, `soil`, `tile`, `wood`: procedural, in `assets/tex/`.
 
+`skin_aarav`, `skin_doctor`, `skin_nurse`, `skin_mother`, `skin_child`: photographic skin colour and fine relief, prepared by `blender/build_skin_tex.py` from the CC0 MakeHuman skins.
+
 ## Baked light maps
 
 `bedroom_lm_moon`, `bedroom_lm_lamp`, `bedroom_lm_corr`, `hospital_lm_ceil`, `hospital_lm_dawn`, `exterior_lm_street`.
@@ -56,8 +58,9 @@ Incoming call (AARAV, DOCTOR), active call timer, unknown-number message, “SEN
 | Component | Use | Licence |
 |---|---|---|
 | MakeHuman / MPFB base mesh and targets | Human body and face shapes | CC0 |
+| MakeHuman skins (from the npm package `ara3d-data`) | Photographic skin textures | CC0 |
 | three.js | WebGL library | MIT |
 | Blender (`bpy`) | Modelling and light baking (tool only) | GPL |
 | Kokoro-82M | Reference voices (tool only) | Apache-2.0 |
-| Chatterbox Multilingual | Voice performance (tool only). Its output carries an inaudible AI-audio watermark | MIT |
+| Chatterbox Multilingual, Hindi model | Voice performance (tool only). Its output carries an inaudible AI-audio watermark | MIT |
 | Noto Sans Devanagari | Captions and titles | OFL |

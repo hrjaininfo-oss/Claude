@@ -8,7 +8,7 @@ usage: align.py [ids...]   ->  out/work/lines.json + clean wavs
 import json, os, sys, re, unicodedata
 import numpy as np, soundfile as sf, torch, librosa
 from transformers import Wav2Vec2ForCTC, Wav2Vec2Processor
-HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = f"{HERE}/.."; VO = os.environ.get("TLPC_WORK", "/opt/tlpc/work") + "/voice"; OUT = f"{ROOT}/assets/voice"; os.makedirs(OUT, exist_ok=True)
+HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = f"{HERE}/.."; VO = os.environ.get("TLPC_WORK", "/opt/tlpc/work") + "/voice3"; OUT = f"{ROOT}/assets/voice"; os.makedirs(OUT, exist_ok=True)
 SCRIPT = json.load(open(f"{ROOT}/production/script.json", encoding="utf-8")); MID = "theainerd/Wav2Vec2-large-xlsr-hindi"
 torch.set_num_threads(int(os.environ.get("THREADS", 2))); proc = Wav2Vec2Processor.from_pretrained(MID); net = Wav2Vec2ForCTC.from_pretrained(MID).eval(); VOC = proc.tokenizer.get_vocab(); BL = proc.tokenizer.pad_token_id; BAR = VOC.get("|")
 norm = lambda s: re.sub(r"\s+", " ", re.sub(r"[^\u0900-\u097F ]", " ", unicodedata.normalize("NFC", s).replace("़", ""))).strip()
@@ -42,6 +42,8 @@ def visemes(txt, seg, sec, y, sr):
     for q, v in zip(tm, vals): g = np.exp(-((t - q) / .045) ** 2) + 1e-6; out += g[:, None] * v; w += g
     out /= w[:, None]; rms = librosa.feature.rms(y=y, frame_length=1024, hop_length=sr // 60)[0][:n]; rms = np.pad(rms, (0, n - len(rms))); e = np.clip(rms / (np.percentile(rms, 92) + 1e-6), 0, 1.2) ** .6; e = np.convolve(e, np.hanning(5) / np.hanning(5).sum(), "same"); g = np.clip(e * 1.4, 0, 1)
     out[:, 0] *= .25 + .85 * e; out *= g[:, None] ** .6; out[:, 3] *= .5 + .5 * (e < .9); return np.round(out, 3), np.round(e * (g > .12), 3)
+JUDGE = {}      # optional second opinion per take: {id_tK: [character error, confidence]}
+if os.path.exists(f"{VO}/judge.json"): JUDGE = json.load(open(f"{VO}/judge.json"))
 res = json.load(open(f"{OUT}/lines.json")) if os.path.exists(f"{OUT}/lines.json") else {}
 for l in [l for p in SCRIPT["parts"] for l in p["lines"]]:
     if len(sys.argv) > 1 and not any(l["id"].startswith(a) for a in sys.argv[1:]): continue
@@ -50,7 +52,7 @@ for l in [l for p in SCRIPT["parts"] for l in p["lines"]]:
         f = f"{VO}/{l['id']}_t{k}.wav"
         if not os.path.exists(f): continue
         y, sr = sf.read(f, dtype="float32"); yt, ix = librosa.effects.trim(y, top_db=38, frame_length=1024, hop_length=256); a, b = max(0, ix[0] - int(.03 * sr)), min(len(y), ix[1] + int(.10 * sr)); y = y[a:b]; iv = librosa.effects.split(y, top_db=34, frame_length=1024, hop_length=256); mx = int(.62 * sr); y = np.concatenate([np.concatenate([y[p:q], y[q:(iv[i + 1][0] if i + 1 < len(iv) else len(y))] if i + 1 >= len(iv) or iv[i + 1][0] - q <= mx else np.concatenate([y[q:q + mx // 2], y[iv[i + 1][0] - mx // 2:iv[i + 1][0]]])]) for i, (p, q) in enumerate(iv)])
-        w = librosa.resample(y, orig_sr=sr, target_sr=16000); w = (w - w.mean()) / (w.std() + 1e-6); lp = logits(w); hyp = norm(proc.batch_decode(lp.argmax(-1)[None])[0]); c = cer(txt, hyp); cps = len(txt) / (len(y) / sr); pen = c + max(0, cps - 17) * .03 + max(0, 6.5 - cps) * .06
+        w = librosa.resample(y, orig_sr=sr, target_sr=16000); w = (w - w.mean()) / (w.std() + 1e-6); lp = logits(w); hyp = norm(proc.batch_decode(lp.argmax(-1)[None])[0]); c = cer(txt, hyp); cps = len(txt) / (len(y) / sr); pen = c + max(0, cps - 17) * .03 + max(0, 6.5 - cps) * .06; j = JUDGE.get(f"{l['id']}_t{k}", [0, 0]); pen += 2 * j[0] - .5 * j[1]
         if best is None or pen < best[0]: best = (pen, c, k, y, sr, lp, hyp)
     if best is None: continue
     pen, c, k, y, sr, lp, hyp = best; ids = [(i, VOC[ch] if ch != " " else BAR) for i, ch in enumerate(txt) if (ch == " " and BAR is not None) or ch in VOC]; al = viterbi(lp, [q for _, q in ids]); seg = [None] * len(txt)
