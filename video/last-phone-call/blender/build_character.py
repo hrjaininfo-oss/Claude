@@ -368,6 +368,7 @@ def garment(name, v, keep, off, smooth, frames, pin_fn, body, rig, mt, thick=.00
     if frames:                                             # iron out ragged hems left by the solver
         fl0 = [list(p.vertices) for p in o.data.polygons]; q = z2y(get_co(o.data))
         for _ in range(5): q = laplace(smooth_rim(q, fl0, 25), fl0, 1)
+        if relax is not None: k = relax(q)[:, None]; q1 = laplace(q, fl0, 160); q = q * (1 - k) + (q1 + vnormals(q1, fl0) * .004) * k      # and press the knit flat over the chest
         q = q + vnormals(q, fl0) * .0025; o.data.vertices.foreach_set("co", np.stack([q[:, 0], -q[:, 2], q[:, 1]], 1).ravel().astype(np.float32)); o.data.update()
     w = W[used][near]; w[:, [BN.index("head"), BN.index("neck_01")]] *= .25; w /= w.sum(1, keepdims=True)
     # ribbed collar, cuffs and hem follow the garment's own open edges
@@ -379,6 +380,7 @@ def garment(name, v, keep, off, smooth, frames, pin_fn, body, rig, mt, thick=.00
             ribs.append((q, lp))
     # smooth weights so sleeves/shoulders deform without steps
     fl = [list(p.vertices) for p in o.data.polygons]; w = laplace(w, fl, 6)
+    if relax is not None: k = smoothstep(.27, .17, np.abs(P[:, 0]))[:, None]; w = w * (1 - k) + laplace(w, fl, 70) * k      # wide falloff at the armpits: no pinched folds when the arms hang
     sm = o.modifiers.new("solid", "SOLIDIFY"); sm.thickness = thick; sm.offset = 1
     dg = bpy.context.evaluated_depsgraph_get(); me3 = bpy.data.meshes.new_from_object(o.evaluated_get(dg)); src = z2y(get_co(o.data)); bpy.data.objects.remove(o)
     o = bpy.data.objects.new(name, me3); bpy.context.scene.collection.objects.link(o); w = w[nearest(src, z2y(get_co(me3)))]

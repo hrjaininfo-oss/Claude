@@ -27,8 +27,8 @@ def voice(l):
     if i == "p2_d01": q = shift(x, .80) * .7 + x * .35; q = comp(hp(q, 90), -22, 3); return [(pan(q, -.15), .8), (verb(q, HALL), .28)]
     if w == "double": q = lp(comp(x, -22, 3), 1250 if i != "p1_d02" else 1900, 2) + .10 * x; q = q + .25 * lp(shift(x, .86), 900); return [(pan(q, .42), 1.15), (verb(q, CORR), .42)]
     if w == "video": q = bp(np.tanh(comp(x, -24, 4) * 2.0), 210, 5200); q = np.round(q * 40) / 40 * .35 + q * .65; return [(pan(q, 0), .95), (verb(q, ROOM), .10), (verb(shift(x, .82), HALL), .06)]
-    if w == "mother": q = lp(comp(x, -22, 2), 3600); return [(pan(q, .30), .95), (verb(q, HALL), .34), (verb(q, CORR), .15)]
-    if w == "nurse": k = np.linspace(0, 1, len(x)) ** 1.4; q = lp(x, 520) * (1 - k) * 1.5 + x * k; q = comp(q, -22, 3); return [(pan(q, -.35), .9), (verb(q, HALL), .30)]
+    if w == "mother": q = lp(comp(x, -22, 2), 5200); return [(pan(q, .30), .95), (verb(q, HALL), .20), (verb(q, CORR), .10)]
+    if w == "nurse": k = np.clip(np.linspace(0, 1, len(x)) * 1.5 + .12, 0, 1); q = lp(x, 900) * (1 - k) * 1.4 + x * k; q = comp(q, -22, 3); return [(pan(q, -.35), .9), (verb(q, HALL), .16)]
     if w == "doctor": q = comp(hp(x, 80), -21, 3); return [(pan(q, .16), 1.0), (verb(q, WARD), .20)]
     return [(pan(x, 0), 1.)]
 PAN = dict(vibrate=-.2, step=0, stepOut=.42, floor=.4, knob=.35, creak=.4, knock=.42, ecg=.45, flatline=.45, thunder=-.35, bulb=.2, tick=-.3, tock=-.3, ticks=-.2, static=.3, breath=0, glass=-.2, type=.1, notify=.1, tone=.3)
@@ -97,6 +97,9 @@ def mix(pid):
     y = V.x * 1.75 + F.x * .60 * (.45 + .55 * duck)[:, None] + (B.x * 3.0 + M * .50) * (duck * sil)[:, None]; y = hp(y, 24)[:n(D)]; y[-n(.35):] *= np.linspace(1, 0, n(.35))[:, None]
     y = np.tanh(y * 1.1) / 1.1; os.makedirs(f"{ROOT}/out/work", exist_ok=True); raw = f"{ROOT}/out/work/raw_{pid}.wav"; sf.write(raw, y * .7, SR, subtype="FLOAT")
     r = subprocess.run(["ffmpeg", "-hide_banner", "-i", raw, "-af", "loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json", "-f", "null", "-"], capture_output=True, text=True).stderr; j = json.loads(r[r.rindex("{"):r.rindex("}") + 1])
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", raw, "-af", f"loudnorm=I=-14:TP=-1.5:LRA=11:measured_I={j['input_i']}:measured_TP={j['input_tp']}:measured_LRA={j['input_lra']}:measured_thresh={j['input_thresh']}:offset={j['target_offset']}:linear=true,aresample=48000", f"{ROOT}/out/work/mix_{pid}.wav"], check=True)
-    lv = lambda a: round(20 * np.log10(np.sqrt((a[:n(D)] ** 2).mean()) + 1e-9), 1); print("part", pid, "dur", round(D, 2), "rms voice/fx/bed/music", lv(V.x * 1.75), lv(F.x * .6), lv(B.x * 3 * duck[:, None]), lv(M * .5), "in LUFS", j["input_i"], "TP", j["input_tp"])
+    gain = -14 - float(j["input_i"]); fin = f"{ROOT}/out/work/mix_{pid}.wav"      # fixed gain + true-peak limiter keeps the quiet passages quiet
+    for _ in range(2):
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", raw, "-af", f"volume={gain:.2f}dB,aresample=192000,alimiter=limit=0.80:attack=4:release=90:level=false,aresample=48000", fin], check=True)
+        r = subprocess.run(["ffmpeg", "-hide_banner", "-i", fin, "-af", "loudnorm=print_format=json", "-f", "null", "-"], capture_output=True, text=True).stderr; k = json.loads(r[r.rindex("{"):r.rindex("}") + 1]); gain += -14 - float(k["input_i"])
+    lv = lambda a: round(20 * np.log10(np.sqrt((a[:n(D)] ** 2).mean()) + 1e-9), 1); print("part", pid, "dur", round(D, 2), "rms voice/fx/bed/music", lv(V.x * 1.75), lv(F.x * .6), lv(B.x * 3 * duck[:, None]), lv(M * .5), "in LUFS", j["input_i"], "out LUFS", k["input_i"], "TP", k["input_tp"], "LRA", k["input_lra"])
 for p in [int(a) for a in sys.argv[1:]] or [1, 2, 3]: mix(p)
