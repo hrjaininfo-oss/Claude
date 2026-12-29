@@ -7,7 +7,7 @@ A Hindi psychological thriller in three connected vertical episodes (1080 × 192
 | Part 1 – The Call From Tomorrow | `out/The_Last_Phone_Call_Part_1.mp4` |
 | Part 2 – Who Else Is In The Room? | `out/The_Last_Phone_Call_Part_2.mp4` |
 | Part 3 – Who Is The Real Aarav? | `out/The_Last_Phone_Call_Part_3.mp4` |
-| Joined film | `out/The_Last_Phone_Call_Full_Film.mp4` |
+| Joined film (about 210 MB, too large for GitHub; `tools/encode.sh` makes it from the parts) | `out/The_Last_Phone_Call_Full_Film.mp4` |
 
 Matching `.srt` files are next to each video. Hindi captions are also burned into the picture.
 
