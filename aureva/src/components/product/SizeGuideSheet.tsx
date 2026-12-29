@@ -55,11 +55,11 @@ function Guide() {
         </div>
       </div>
       <div className="mt-5 overflow-x-auto">
-        <table className="w-full min-w-120 text-left tabular-nums">
+        <table className="w-full text-left whitespace-nowrap tabular-nums max-sm:text-[0.875rem]">
           <thead>
             <tr className="border-b border-ink/30">
               {table.cols.map((c) => (
-                <th key={c} scope="col" className="py-3 pr-4 font-medium">
+                <th key={c} scope="col" className="py-3 pr-2.5 sm:pr-4 font-medium">
                   {c}
                 </th>
               ))}
@@ -70,11 +70,11 @@ function Guide() {
               <tr key={row[0]} className="border-b border-ink/10">
                 {row.map((cell, i) =>
                   i === 0 ? (
-                    <th key={i} scope="row" className="py-3.5 pr-4 font-medium">
+                    <th key={i} scope="row" className="py-3.5 pr-2.5 sm:pr-4 font-medium">
                       {cell as string}
                     </th>
                   ) : (
-                    <td key={i} className="py-3.5 pr-4 whitespace-nowrap">
+                    <td key={i} className="py-3.5 pr-2.5 sm:pr-4 whitespace-nowrap">
                       {typeof cell === "string" ? cell : show(cell)}
                     </td>
                   ),

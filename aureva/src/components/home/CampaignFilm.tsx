@@ -70,7 +70,7 @@ export function CampaignFilm() {
         </video>
         <div className="absolute inset-0 bg-linear-to-t from-ink/75 via-ink/25 to-ink/20" />
         <div className="gutter absolute inset-x-0 bottom-24 lg:bottom-32">
-          <SplitReveal className="display-hero max-w-[7.5em]">The hour of gold</SplitReveal>
+          <SplitReveal className="display-hero max-w-[5.6em]">The hour of gold</SplitReveal>
         </div>
         <button type="button" onClick={toggle} className="absolute bottom-6 left-(--gutter) flex min-h-11 items-center gap-3 lg:bottom-12">
           {playing ? <Pause strokeWidth={1.4} className="size-5" aria-hidden="true" /> : <Play strokeWidth={1.4} className="size-5" aria-hidden="true" />}

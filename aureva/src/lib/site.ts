@@ -34,7 +34,7 @@ export const navLinks = [
 /** PLACEHOLDER: confirm courier rates and timelines. Amounts in whole rupees. */
 export const deliveryMethods = [
   { id: "standard", label: "Standard", detail: "3 to 5 working days", price: 0 },
-  { id: "express", label: "Express", detail: "1 to 2 working days, metro pin codes", price: 950 },
+  { id: "express", label: "Express", detail: "1 to 2 working days in metro cities", price: 950 },
 ] as const;
 
 export type DeliveryId = (typeof deliveryMethods)[number]["id"];

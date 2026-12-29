@@ -1,36 +1,81 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# AUREVA
 
-## Getting Started
+A fashion storefront built with Next.js 16, React 19, TypeScript and Tailwind 4. Motion uses GSAP ScrollTrigger, Lenis and Framer Motion, with one small Three.js scene.
 
-First, run the development server:
+## Run it
+
+Needs Node 22 or newer.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env.local
+npm run dev            # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The database creates itself on first use (`.data/aureva.db`). Checkout works up to the point of payment; it stays closed until you add gateway keys.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Before you launch
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| What | Where |
+| --- | --- |
+| Site address | `NEXT_PUBLIC_SITE_URL` (set it before `npm run build`) |
+| Email, legal entity, social links, delivery rates, return window | `src/lib/site.ts` |
+| Products, prices, materials, sizes | `src/lib/products.ts` |
+| Size guide measurements | `src/components/product/SizeGuideSheet.tsx` |
+| Photography (AI-generated placeholders) | `public/media`, same file names |
+| Campaign film | `public/video/campaign.webm` and `.mp4` |
+| Stock (every variant starts at 12) | `npm run store stock:set <variant-id> <quantity>` |
+| Shipping, privacy and terms pages | `src/app/{shipping-returns,privacy,terms}`; have them reviewed |
 
-## Learn More
+## Payments
 
-To learn more about Next.js, take a look at the following resources:
+An order becomes **paid** only when a signature from Razorpay or Stripe checks out and the amount matches. Nothing in the browser can mark it paid.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+**Razorpay**
+1. Set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`. Turn on automatic capture in the Razorpay dashboard.
+2. Add a webhook to `https://your-domain/api/webhooks/razorpay` for `payment.captured`, and set `RAZORPAY_WEBHOOK_SECRET`.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+**Stripe**
+1. Set `STRIPE_SECRET_KEY`.
+2. Add a webhook to `https://your-domain/api/webhooks/stripe` for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed` and `checkout.session.expired`, and set `STRIPE_WEBHOOK_SECRET`.
 
-## Deploy on Vercel
+Use test keys first and place one order with each gateway. Refunds are made in the gateway's dashboard.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Look after the store
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+npm run store orders        # paid orders; "review" marks a stock shortfall or amount mismatch
+npm run store messages      # contact form
+npm run store subscribers   # newsletter
+npm run store stock aurelian-wool-coat
+```
+
+The site does not send email yet: no order confirmations, contact alerts or password resets. Contact messages and sign-ups are only saved, so check them with the commands above until an email service is connected.
+
+## Deploy
+
+**A server or container with a disk:** `npm ci && npm run build && npm start`. Back up `.data`.
+
+**Vercel or another serverless host:** local files do not last there, so set `DATABASE_URL` to a hosted libSQL database (such as Turso) and `DATABASE_AUTH_TOKEN`. If this folder sits inside a larger repository, set the project root to `aureva`.
+
+The built-in rate limiter counts per server process and trusts `X-Forwarded-For`, so run behind a proxy that sets that header. Add a shared limiter if you run several instances.
+
+## Tests
+
+```bash
+npm test                    # pricing, catalogue, orders, webhooks, accounts
+npm run build && npm run test:e2e   # browser tests, desktop and phone
+npm run typecheck && npm run lint
+```
+
+On a new machine, run `npx playwright install chromium` once before the browser tests.
+
+## Where things are
+
+```
+src/app            pages, API routes, sitemap, robots
+src/components     home, product, cart, checkout, layout, motion, brand, ui
+src/lib            catalogue, pricing, validation, site details
+src/lib/server     database, sessions, orders, payments
+src/store          bag, wishlist and open panels (Zustand)
+```

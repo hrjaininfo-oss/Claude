@@ -50,7 +50,7 @@ function SearchBody() {
           autoComplete="off"
           aria-label="Search AUREVA"
           placeholder="Search"
-          className="font-display w-full min-w-0 bg-transparent py-5 text-[clamp(1.9rem,4.5vw,4rem)] leading-none outline-none placeholder:text-ink/45"
+          className="font-display w-full min-w-0 bg-transparent py-5 text-[clamp(1.9rem,4.5vw,4rem)] leading-none outline-none focus-visible:outline-none! placeholder:text-ink/45"
         />
         <button type="button" onClick={close} aria-label="Close search" className="grid size-11 shrink-0 place-items-center">
           <X strokeWidth={1.4} className="size-6" />
