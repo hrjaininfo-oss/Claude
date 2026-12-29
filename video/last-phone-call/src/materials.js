@@ -56,11 +56,11 @@ export function skin({ tone = [.46, .265, .165], beard = .55, age = 0, uniforms 
     fpars: 'varying vec4 vM,vM2;varying vec3 vR;uniform vec3 uTone;uniform float uBeard,uAge,uSweat,uTear,uPale,uFlush;uniform vec4 uEyeP;float poreH(vec3 p){return vn(p*620.)*.55+vn(p*1450.)*.35+vn(p*170.)*.5*uAge;}',
     frag: `{vec3 c=uTone;float k=uEyeP.w;float n=fbm(vR*22.),n2=vn(vR*140.);c*=.90+.24*n;c=mix(c,c*vec3(1.10,.92,.86),smoothstep(.45,.7,vn(vR*60.))*.35);
       c=mix(c,c*vec3(1.20,.74,.66),clamp(vM.z*(.55+uFlush*.6),0.,1.));c=mix(c,c*vec3(.60,.52,.55),vM.w*.62);c=mix(c,vec3(.36,.135,.115)*(.85+.3*n2)*mix(1.,.8,uAge),smoothstep(.25,.8,vM.x)*.80);
-      float st=smoothstep(.50,.86,vn(vR*980.)*.6+vn(vR*1900.)*.55);c=mix(c,c*vec3(.50,.50,.56),vM.y*uBeard*(.42+.45*st));c*=1.-.28*smoothstep(.70,.80,vn(vR*300.))*(.3+uAge);
-      c=mix(c,vec3(.018,.013,.011),smoothstep(.05,.6,vM2.x)*.93);c=mix(c,vec3(.20,.035,.035),smoothstep(.35,.7,vM2.y));c=mix(c,vec3(.55,.36,.30),vM2.z*.6);
+      float st=smoothstep(.50,.86,vn(vR*980.)*.6+vn(vR*1900.)*.55);c=mix(c,c*vec3(.50,.50,.56),vM.y*uBeard*(.42+.45*st));c*=1.-.09*smoothstep(.62,.82,vn(vR*300.))*(.3+uAge);
+      c=mix(c,vec3(.018,.013,.011),smoothstep(.22,.85,vM2.x+.35*(vn(vR*vec3(700.,160.,700.))-.5))*.90);c=mix(c,vec3(.20,.035,.035),smoothstep(.35,.7,vM2.y));c=mix(c,vec3(.55,.36,.30),vM2.z*.6);
       float g=dot(c,vec3(.33));c=mix(c,vec3(g)*vec3(1.08,1.02,1.02)*1.12,uPale*.6);diffuseColor.rgb=c;}`,
     rough: `{float tz=exp(-pow(vR.x/(.020*uEyeP.w),2.))*smoothstep(-.06,.0,vR.y-uEyeP.y+.05);roughnessFactor=.56-.10*tz-.16*smoothstep(.3,.8,vM.x)+.12*vM.y+.25*vM2.x;roughnessFactor=mix(roughnessFactor,.26,uSweat*(.45+.55*smoothstep(.45,.65,vn(vR*95.))));
-      vec2 e=vec2(abs(vR.x)-uEyeP.x*1.02,vR.y-uEyeP.y)/uEyeP.w;float tr=smoothstep(.0042,.0015,abs(e.x+.004*sin(e.y*120.)))*smoothstep(-.008,-.014,e.y)*step(-.075*uTear-.01,e.y);roughnessFactor=mix(roughnessFactor,.07,tr*step(.01,uTear));roughnessFactor=mix(roughnessFactor,.18,smoothstep(.4,.8,vM2.y));}`,
+      vec2 e=vec2(abs(vR.x)-uEyeP.x*1.02,vR.y-uEyeP.y)/uEyeP.w;float tr=smoothstep(.0042,.0015,abs(e.x+.004*sin(e.y*120.)))*smoothstep(-.008,-.014,e.y)*step(-.075*uTear-.01,e.y);roughnessFactor=mix(roughnessFactor,.07,tr*step(.01,uTear));roughnessFactor=mix(roughnessFactor,.62,smoothstep(.15,.5,vM2.y));}`,
     normal: `{vec3 p=vR;float h=poreH(p);vec3 dpx=dFdx(-vViewPosition),dpy=dFdy(-vViewPosition);float hx=dFdx(h),hy=dFdy(h);vec3 r1=cross(dpy,normal),r2=cross(normal,dpx);float dt=dot(dpx,r1);vec3 gr=sign(dt)*(hx*r1+hy*r2)*(.00016+.00020*uAge+.00016*vM.y+.0004*vM.x*(vn(vec3(p.x*900.,p.y*60.,1.))))*(1.-vM2.x);normal=normalize(abs(dt)*normal-gr);}`,
     brdf: `void RE_Direct_Skin(const in IncidentLight L,const in vec3 P,const in vec3 N,const in vec3 V,const in vec3 Nc,const in PhysicalMaterial M,inout ReflectedLight R){RE_Direct_Physical(L,P,N,V,Nc,M,R);
       float d=dot(N,L.direction);vec3 w=vec3(.42,.17,.10);vec3 s=max(vec3(0.),(vec3(d)+w)/(1.+w));s=s*s*.92-max(d,0.)*max(d,0.)*.92+max(vec3(0.),s-max(d,0.))*.25;float bk=pow(saturate(dot(V,-normalize(L.direction+N*.35))),3.)*.10;R.directDiffuse+=L.color*(max(s,0.)*vec3(1.,.62,.50)+bk*vec3(1.,.25,.12))*BRDF_Lambert(M.diffuseColor);}
@@ -68,16 +68,16 @@ export function skin({ tone = [.46, .265, .165], beard = .55, age = 0, uniforms 
     amb: 'irradiance*=vec3(1.05,.98,.94);' });
 }
 // ---------------------------------------------------------------- hair
-export function hair(color = [.016, .011, .009], strands = 6, dens = 1, grey = 0) {
-  const m = std({ color: 0xffffff, roughness: .55, side: T.DoubleSide }); m.userData.u = { uHair: { value: new T.Vector3(...color) }, uGrey: { value: grey }, uStr: { value: strands }, uDen: { value: dens } };
+export function hair(color = [.016, .011, .009], strands = 6, dens = 1, grey = 0, gloss = 1) {
+  const m = std({ color: 0xffffff, roughness: .55, side: T.DoubleSide }); m.userData.u = { uHair: { value: new T.Vector3(...color) }, uGrey: { value: grey }, uStr: { value: strands }, uDen: { value: dens }, uGl: { value: gloss } };
   return patch(m, 'hair', { uniforms: m.userData.u, spec: .15, vpars: 'attribute float _rnd;attribute vec3 htan;attribute vec2 huv;varying float vRn;varying vec3 vHT;varying vec2 vHU;',
     vert: 'vRn=_rnd;vHU=huv;vHT=htan;\n#ifdef USE_SKINNING\nvHT=(getBoneMatrix(skinIndex.x)*vec4(htan,0.)).xyz;\n#endif\nvHT=(viewMatrix*vec4(vHT,0.)).xyz;',
-    fpars: 'varying float vRn;varying vec3 vHT;varying vec2 vHU;uniform vec3 uHair;uniform float uGrey,uStr,uDen;vec3 gHT;float gHV;',
+    fpars: 'varying float vRn;varying vec3 vHT;varying vec2 vHU;uniform vec3 uHair;uniform float uGrey,uStr,uDen,uGl;vec3 gHT;float gHV;',
     frag: `{float x=vHU.x*uStr+vRn*37.;float id=floor(x)+floor(vRn*911.)*13.;float f=abs(fract(x)-.5)*2.;float ln=.62+.38*h11(id);float a=smoothstep(1.,.45,f+smoothstep(.2,1.,vHU.y/ln)*.75)*step(vHU.y,ln)*uDen;if(a<h21(gl_FragCoord.xy+uSeed*13.7))discard;
       float gr=step(1.-uGrey,h11(id+3.));vec3 c=uHair*(.55+.9*h11(id+7.))*(.55+.6*vHU.y);c=mix(c,vec3(.30,.30,.31),gr*.8);diffuseColor=vec4(c,1.);gHT=normalize(vHT);gHV=h11(id+1.);}`,
     normal: 'normal=normalize(cross(gHT,cross(normalize(vViewPosition),gHT))+normal*.35);',
     brdf: `void RE_Direct_Hair(const in IncidentLight L,const in vec3 P,const in vec3 N,const in vec3 V,const in vec3 Nc,const in PhysicalMaterial M,inout ReflectedLight R){float tl=dot(gHT,L.direction),sl=sqrt(max(0.,1.-tl*tl));vec3 H=normalize(L.direction+V);
-      float s1=dot(normalize(gHT+N*(.10+.12*(gHV-.5))),H),s2=dot(normalize(gHT-N*(.16+.12*(gHV-.5))),H);float w=saturate(dot(N,L.direction)*.6+.4);float a=pow(max(0.,1.-s1*s1),60.),b=pow(max(0.,1.-s2*s2),14.);R.directDiffuse+=L.color*sl*w*M.diffuseColor*.32;R.directSpecular+=L.color*w*(a*.075*vec3(1.)+b*(M.diffuseColor*1.6+.004));}
+      float s1=dot(normalize(gHT+N*(.10+.12*(gHV-.5))),H),s2=dot(normalize(gHT-N*(.16+.12*(gHV-.5))),H);float w=saturate(dot(N,L.direction)*.6+.4);float a=pow(max(0.,1.-s1*s1),60.),b=pow(max(0.,1.-s2*s2),14.);R.directDiffuse+=L.color*sl*w*M.diffuseColor*.32;R.directSpecular+=L.color*w*uGl*(a*.075*vec3(1.)+b*(M.diffuseColor*1.6+.004));}
       #undef RE_Direct
       #define RE_Direct RE_Direct_Hair
       ` });
@@ -92,9 +92,9 @@ export function eye(iris = [.17, .075, .03]) {
     normal: '{vec3 l=normalize(vL);float r=l.z>0.?length(l.xy):2.;}', out: 'outgoingLight+=diffuseColor.rgb*gIris*uDead*0.;' });
 }
 export const lash = () => { const m = std({ color: 0x050403, roughness: .7, side: T.DoubleSide }); return patch(m, 'lash', { spec: .1, vpars: 'attribute vec2 huv;varying vec2 vHU;', vert: 'vHU=huv;', fpars: 'varying vec2 vHU;', frag: '{float x=vHU.x*15.+.5*sin(vHU.x*31.)+vHU.y*.5;float id=floor(x);float ln=.55+.45*h11(id+40.);float f=abs(fract(x)-.5)*2.;float a=smoothstep(.42*(1.15-vHU.y/ln),.10*(1.-vHU.y/ln),f)*step(vHU.y,ln);a=max(a,smoothstep(.10,.0,vHU.y)*.8);if(a<h21(gl_FragCoord.xy+uSeed*9.1))discard;}' }); };
-export const mouthMat = (c, r) => patch(std({ color: new T.Color(...c), roughness: r }), 'mouth', { spec: .5, amb: 'irradiance*=.45;', out: 'outgoingLight*=.62;' });
-export function cloth(texName, tint, rep = 9, rough = 1) {
-  const m = surface(texName, tint, { rep, rough, ns: .9 }); return patch(m, 'cloth', { spec: .25, out: '{float f=pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.);outgoingLight+=diffuseColor.rgb*f*(reflectedLight.indirectDiffuse+reflectedLight.directDiffuse)*4.;}', rough: 'diffuseColor.rgb*=.82+.36*fbm(vOP*vec3(11.,7.,11.));' });
+export const mouthMat = (c, r) => patch(std({ color: new T.Color(...c), roughness: r }), 'mouth', { spec: .5, amb: 'irradiance*=.45;', out: 'outgoingLight*=.28;' });
+export function cloth(texName, tint, rep = 9, rough = 1, vary = 1) {
+  const m = surface(texName, tint, { rep, rough, ns: .9 }); return patch(m, 'cloth', { spec: .25, out: '{float f=pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.);outgoingLight+=diffuseColor.rgb*f*(reflectedLight.indirectDiffuse+reflectedLight.directDiffuse)*4.;}', rough: vary > .5 ? 'diffuseColor.rgb*=.82+.36*fbm(vOP*vec3(11.,7.,11.));' : 'diffuseColor.rgb=mix(diffuseColor.rgb,diffuse,.8);', def: { v: vary } });
 }
 // ---------------------------------------------------------------- glass, mirror, screens
 const PV = /* glsl */`varying vec2 vUv;varying vec3 vW;varying vec4 vRP;varying vec3 vN;uniform mat4 uRM;void main(){vUv=uv;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vN=normalize(mat3(modelMatrix)*normal);vRP=uRM*w;gl_Position=projectionMatrix*viewMatrix*w;}`;

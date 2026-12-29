@@ -349,8 +349,10 @@ def rims(faces):
         loops.append(lp)
     return loops
 
-def garment(name, v, keep, off, smooth, frames, pin_fn, body, rig, mt, thick=.0025, hem=None, sub=1, rib=0):
-    used, fs, uv = remap(FACES, FUV, keep); g = v[used].copy(); g = laplace(g, fs, smooth); g = smooth_rim(g, fs); g = g + vnormals(g, fs) * off
+def garment(name, v, keep, off, smooth, frames, pin_fn, body, rig, mt, thick=.0025, hem=None, sub=1, rib=0, relax=None):
+    used, fs, uv = remap(FACES, FUV, keep); g = v[used].copy(); g = laplace(g, fs, smooth)
+    if relax is not None: k = relax(g)[:, None]; g = g * (1 - k) + laplace(g, fs, 45) * k      # drape flat over the chest
+    g = smooth_rim(g, fs); g = g + vnormals(g, fs) * off
     if hem is not None: g = hem(g)
     me = subdivided(g, fs, uv, sub); co = z2y(get_co(me)); near = nearest(v[used], co)
     o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o)
@@ -363,6 +365,10 @@ def garment(name, v, keep, off, smooth, frames, pin_fn, body, rig, mt, thick=.00
         for f in range(1, frames + 1): sc.frame_set(f)
         dg = bpy.context.evaluated_depsgraph_get(); me2 = bpy.data.meshes.new_from_object(o.evaluated_get(dg)); bpy.data.objects.remove(o)
         o = bpy.data.objects.new(name, me2); bpy.context.scene.collection.objects.link(o); sc.frame_set(1); o.vertex_groups.clear()
+    if frames:                                             # iron out ragged hems left by the solver
+        fl0 = [list(p.vertices) for p in o.data.polygons]; q = z2y(get_co(o.data))
+        for _ in range(5): q = laplace(smooth_rim(q, fl0, 25), fl0, 1)
+        q = q + vnormals(q, fl0) * .0025; o.data.vertices.foreach_set("co", np.stack([q[:, 0], -q[:, 2], q[:, 1]], 1).ravel().astype(np.float32)); o.data.update()
     w = W[used][near]; w[:, [BN.index("head"), BN.index("neck_01")]] *= .25; w /= w.sum(1, keepdims=True)
     # ribbed collar, cuffs and hem follow the garment's own open edges
     P = z2y(get_co(o.data)); ribs = []
@@ -441,7 +447,9 @@ def build(name, preview=False):
     nb = nearest(v[:13380], hv); add_morphs(o, hv, {mn: dl[nb] for mn, dl in morph.items() if mn.startswith(("brow", "blink", "wide", "snarl"))})
     # --- clothes
     crotch = v[vg("joint-pelvis")].mean(0)[1]; K = v[:13380, 1].max() / 1.75; arm = fw("lowerarm_l") + fw("lowerarm_r"); hand = handw - arm
-    bpy.context.view_layer.update(); col = new_mesh("collider", v, body_faces); cm = col.modifiers.new("c", "COLLISION"); col.collision.thickness_outer = .004; col.collision.cloth_friction = 12
+    bpy.context.view_layer.update(); cvx = v.copy()
+    if c["gender"] > .5: m_ = (smoothstep(neckY - .42 * K, neckY - .34 * K, v[:, 1]) * smoothstep(neckY - .05 * K, neckY - .10 * K, v[:, 1]) * smoothstep(.19 * K, .14 * K, np.abs(v[:, 0])) * smoothstep(-.01, .03, v[:, 2]))[:, None]; cvx = v * (1 - m_) + laplace(v, body_faces, 70) * m_
+    col = new_mesh("collider", cvx, body_faces); cm = col.modifiers.new("c", "COLLISION"); col.collision.thickness_outer = .004; col.collision.cloth_friction = 12
     waist = crotch + .02 * K; long = c["top"] in ("tee_long", "coat")
     neck_cut = fw("neck_01") * .9 + fw("head")
     ringy = neckY + .030 * K - np.maximum(0, fcent[:, 2] + .03) * .34
@@ -454,7 +462,7 @@ def build(name, preview=False):
     pinf = lambda co: smoothstep(neckY - .045 * K, neckY - .01 * K, co[:, 1]) * smoothstep(.13 * K, .09 * K, np.abs(co[:, 0]))
     def hem(g):
         t = smoothstep(waist + .16 * K, waist - .05 * K, g[:, 1]) * (np.abs(g[:, 0]) < .24 * K); g = g.copy(); g[:, [0, 2]] *= (1 + .10 * t)[:, None]; return g
-    garment("top", v, top, .012 * K, 5, 26, pinf, col, rig, mat("cloth_top", (.05, .16, .20), .85), hem=hem, rib=.0042 * K)
+    garment("top", v, top, .012 * K, 5, 26, pinf, col, rig, mat("cloth_top", (.05, .16, .20), .85), hem=hem, rib=.0042 * K, relax=(lambda g: smoothstep(neckY - .40 * K, neckY - .30 * K, g[:, 1]) * smoothstep(neckY - .05 * K, neckY - .11 * K, g[:, 1]) * smoothstep(.19 * K, .13 * K, np.abs(g[:, 0])) * smoothstep(-.01, .03, g[:, 2])) if c['gender'] > .5 else None)
     legs = isbody & (fcent[:, 1] < waist + .015 * K) & (fcent[:, 1] > .085 * K) & (handw < .1) & (uparm < .1)
     garment("pants", v, legs, .009 * K, 6, 20, lambda co: smoothstep(waist - .05 * K, waist - .01 * K, co[:, 1]), col, rig, mat("cloth_pants", (.09, .09, .10), .9), rib=.0035 * K)
     if c["top"] == "coat":

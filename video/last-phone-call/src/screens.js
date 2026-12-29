@@ -38,7 +38,7 @@ export function sky(s) { s.draw('s', (x, w, h) => { const g = x.createLinearGrad
 
 /** full-frame overlay: captions, titles and end cards */
 export class Overlay extends Screen {
-  constructor(W, H) { super(W, H); this.t.flipY = true; }
+  constructor(W, H) { super(W, H); this.t.flipY = true; this.t.premultiplyAlpha = true; }
   caption(cap, a, who, card) { const k = JSON.stringify([cap, a.toFixed(2), who, card]); this.draw(k, (x, w, h) => {
     const sc = w / 1080; if (cap && a > 0) { x.globalAlpha = a; const z = 50 * sc; x.font = `600 ${z}px ${F}`; const L = []; let l = ''; for (const q of cap.split(' ')) { if (x.measureText(l + q).width > w * .82 && l) { L.push(l.trim()); l = ''; } l += q + ' '; } L.push(l.trim()); const lh = 74 * sc, y0 = h * .795 - (L.length - 1) * lh / 2; x.lineJoin = 'round'; L.forEach((s, i) => { x.textAlign = 'center'; x.shadowColor = 'rgba(0,0,0,.9)'; x.shadowBlur = 16 * sc; x.strokeStyle = 'rgba(0,0,0,.75)'; x.lineWidth = 9 * sc; x.strokeText(s, w / 2, y0 + i * lh); x.shadowBlur = 0; x.fillStyle = { narrator: '#f4f1ea', aarav: '#ffe3a3', future: '#9fd4ff', double: '#ff9a94', video: '#c9b8ff', mother: '#ffd0dc', nurse: '#c8f5dd', doctor: '#c8f5dd' }[who] || '#fff'; x.fillText(s, w / 2, y0 + i * lh); }); }
     if (card) { x.globalAlpha = card.a; const y = h * card.y; x.textAlign = 'center'; let Y = y; for (const s of card.lines) { x.letterSpacing = (s.ls || 0) * sc + 'px'; x.font = `${s.w || 600} ${s.z * sc}px ${F}`; x.fillStyle = s.c || '#fff'; x.shadowColor = s.glow || 'rgba(0,0,0,.8)'; x.shadowBlur = (s.glow ? 34 : 14) * sc; Y += (s.dy ?? s.z * 1.45) * sc; x.fillText(s.s, w / 2, Y); } x.letterSpacing = '0px'; } }); return this.t; }

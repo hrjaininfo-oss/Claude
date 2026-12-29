@@ -26,8 +26,8 @@ export class Character {
     this.idx = bn.map(b => b.name); this.D = {}; this.P = {}; this.sm = {}; this.idx.forEach(n => { this.D[n] = Q(); this.P[n] = this.rest[n].clone(); this.sm[n] = new T.Matrix4(); });
     const R = this.rest; this.k = R.head.y / 1.60; this.neckLen = R.head.distanceTo(R.neck_01);
     const eyeY = R.eye_l.y, u = { uEyeP: { value: new T.Vector4(Math.abs(R.eye_l.x), eyeY, R.eye_l.z, (opt.k ?? 1)) } };
-    this.mSkin = M.skin({ ...(opt.skin || {}), uniforms: u }); this.mEye = M.eye(opt.iris); this.mHair = M.hair(opt.hair, 6, 1, opt.grey || 0); this.mBrow = M.hair(opt.hair, 1.6, .95, (opt.grey || 0) * .6);
-    const cl = opt.cloth || {}, mats = { skin: this.mSkin, eye: this.mEye, hair: this.mHair, brows: this.mBrow, lash: M.lash(), teeth: M.mouthMat([.62, .56, .47], .22), tongue: M.mouthMat([.34, .09, .08], .3), cloth_top: M.cloth(cl.topTex || 'knit', cl.top ?? 0x16323b, 9), cloth_pants: M.cloth('fabric', cl.pants ?? 0x26282c, 9), cloth_coat: M.cloth('fabric', cl.coat ?? 0xb9bfc2, 10), glasses: M.plain(0x0a0a0b, .22), steth: M.plain(0x0c1118, .35) };
+    this.mSkin = M.skin({ ...(opt.skin || {}), uniforms: u }); this.mEye = M.eye(opt.iris); this.mHair = M.hair(opt.hair, 6, 1, opt.grey || 0); this.mBrow = M.hair(opt.hair, 2.2, .85, (opt.grey || 0) * .6, .12);
+    const cl = opt.cloth || {}, mats = { skin: this.mSkin, eye: this.mEye, hair: this.mHair, brows: this.mBrow, lash: M.lash(), teeth: M.mouthMat([.62, .56, .47], .22), tongue: M.mouthMat([.34, .09, .08], .3), cloth_top: M.cloth(cl.topTex || 'knit', cl.top ?? 0x16323b, 9, 1, cl.vary ?? 1), cloth_pants: M.cloth('fabric', cl.pants ?? 0x26282c, 9, 1, cl.vary ?? 1), cloth_coat: M.cloth('fabric', cl.coat ?? 0xb9bfc2, 10, 1, 0), glasses: M.plain(0x0a0a0b, .22), steth: M.plain(0x0c1118, .35) };
     const names = this.idx, bm = this.boneMatrices = new Float32Array(names.length * 16);
     for (const m of ms) {
       const n = m.name.replace(/_\d+$/, ''), mn = m.material.name.split('.')[0], ge = m.geometry, isHair = mn === 'hair'; const mt = n.startsWith('brows') ? mats.brows : mats[mn] || mats.cloth_top;
@@ -91,7 +91,7 @@ export class Character {
   /** world transform of a joint-attached object; off is given in rest-pose axes of that joint */
   attach(o, bone, off = [0, 0, 0], q = Q()) { o.matrixAutoUpdate = false; o.matrix.compose(V(...off).applyQuaternion(this.D[bone]).add(this.P[bone]), this.D[bone].clone().multiply(q), V(1, 1, 1)).premultiply(this.root); o.matrixWorldNeedsUpdate = true; }
   /** seat a flat object in the palm: screen faces away from the palm, long axis swung by tw from the finger direction */
-  hold(o, s = 'r', { d = .078, out = .013, tw = .42, side = 0, scale = 1 } = {}) {
+  hold(o, s = 'r', { d = .092, out = .036, tw = .42, side = 0, scale = 1 } = {}) {
     const q = this.D['hand_' + s], f = this.hr[s].f.clone().applyQuaternion(q).normalize(), n = this.hr[s].n.clone().applyQuaternion(q); n.addScaledVector(f, -n.dot(f)).normalize(); const x = f.clone().cross(n), y = f.clone().multiplyScalar(Math.cos(tw)).addScaledVector(x, Math.sin(tw) * (s === 'r' ? 1 : -1)).normalize(), z = n.clone().negate(), xx = y.clone().cross(z);
     o.matrixAutoUpdate = false; o.matrix.makeBasis(xx, y, z).setPosition(this.P['hand_' + s].clone().addScaledVector(f, d).addScaledVector(n, -out).addScaledVector(x, side)).scale(V(scale, scale, scale)).premultiply(this.root); o.matrixWorldNeedsUpdate = true;
   }
