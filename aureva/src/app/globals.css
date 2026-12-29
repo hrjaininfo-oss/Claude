@@ -1,0 +1,196 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ivory: #f5f1ea;
+  --color-ink: #111111;
+  --color-gold: #c5a880;
+  --color-sand: #d8ccbc;
+  /* Derived tones, for legible text on ivory */
+  --color-stone: #665c50;
+  --color-bronze: #7a5e38;
+  --color-linen: #ece5da;
+
+  --font-display: var(--font-italiana), "Didot", "Bodoni MT", serif;
+  --font-sans: var(--font-hanken), system-ui, sans-serif;
+
+  --ease-lux: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-curtain: cubic-bezier(0.76, 0, 0.24, 1);
+
+  --breakpoint-xs: 26rem;
+}
+
+:root {
+  --gutter: clamp(1.25rem, 4vw, 4.5rem);
+  --section: clamp(6rem, 13vw, 13rem);
+  --nav-h: 4.25rem;
+}
+
+html {
+  background: var(--color-ivory);
+  color: var(--color-ink);
+  -webkit-text-size-adjust: 100%;
+  scrollbar-color: var(--color-gold) var(--color-ivory);
+}
+/* Lenis */
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+.lenis.lenis-smooth [data-lenis-prevent] { overscroll-behavior: contain; }
+.lenis.lenis-stopped { overflow: clip; }
+
+body {
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.6;
+  font-weight: 400;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow-x: clip;
+}
+
+::selection { background: var(--color-gold); color: var(--color-ink); }
+
+:focus-visible {
+  outline: 1.5px solid currentColor;
+  outline-offset: 4px;
+}
+
+button, [role="button"], label, summary, select { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+
+/* ---------- Typography ---------- */
+@utility display-hero {
+  font-family: var(--font-display);
+  font-size: clamp(3.1rem, 12.4vw, 13.5rem);
+  line-height: 0.88;
+  letter-spacing: -0.025em;
+  text-transform: uppercase;
+}
+@utility display-xl {
+  font-family: var(--font-display);
+  font-size: clamp(2.7rem, 8.4vw, 8.75rem);
+  line-height: 0.94;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+@utility display-lg {
+  font-family: var(--font-display);
+  font-size: clamp(2.25rem, 5.6vw, 5.5rem);
+  line-height: 0.98;
+  letter-spacing: -0.015em;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+@utility display-md {
+  font-family: var(--font-display);
+  font-size: clamp(1.7rem, 3vw, 2.85rem);
+  line-height: 1.08;
+  letter-spacing: -0.005em;
+}
+@utility lede {
+  font-size: clamp(1.05rem, 1.35vw, 1.3rem);
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+@utility nav-type {
+  font-size: 0.75rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-weight: 500;
+}
+
+@utility gutter { padding-inline: var(--gutter); }
+@utility section-y { padding-block: var(--section); }
+
+/* Underline that draws from the left and leaves to the right */
+@utility draw-line {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-repeat: no-repeat;
+  background-position: 100% 100%;
+  background-size: 0% 1px;
+  transition: background-size 0.6s var(--ease-lux);
+  padding-bottom: 0.3em;
+  &:hover, &:focus-visible, &[aria-current="page"], &[data-active="true"] {
+    background-position: 0% 100%;
+    background-size: 100% 1px;
+  }
+}
+
+/* ---------- Brand marks ---------- */
+@keyframes letter-in {
+  from { transform: translateY(110%); }
+  to { transform: translateY(0); }
+}
+@keyframes sweep {
+  from { transform: translateX(-130%) skewX(-18deg); }
+  to { transform: translateX(330%) skewX(-18deg); }
+}
+@keyframes curtain-out {
+  to { clip-path: inset(0 0 100% 0); visibility: hidden; }
+}
+@keyframes intro-lift {
+  to { transform: translateY(-14vh); opacity: 0; }
+}
+
+/* The intro is pure CSS: it plays before hydration and always leaves, even without JS. */
+.intro {
+  clip-path: inset(0 0 0 0);
+  animation: curtain-out 1.05s var(--ease-curtain) 1.95s forwards;
+}
+.intro__inner { animation: intro-lift 0.9s var(--ease-curtain) 1.9s forwards; }
+.intro__letter { transform: translateY(110%); animation: letter-in 0.95s var(--ease-lux) forwards; }
+.intro__sweep { animation: sweep 1.15s cubic-bezier(0.5, 0, 0.3, 1) 0.85s both; }
+html[data-intro="off"] .intro { display: none; }
+
+/* ---------- Atmosphere ---------- */
+@keyframes drift-a { 50% { transform: translate3d(18%, -12%, 0) scale(1.25); } }
+@keyframes drift-b { 50% { transform: translate3d(-22%, 14%, 0) scale(0.85); } }
+.aura { position: absolute; inset: 0; overflow: hidden; background: var(--color-ink); }
+.aura::before, .aura::after {
+  content: ""; position: absolute; width: 75vmax; height: 75vmax; border-radius: 50%;
+}
+.aura::before {
+  background: radial-gradient(closest-side, rgb(197 168 128 / 0.42), transparent);
+  left: -18vmax; bottom: -42vmax; animation: drift-a 19s ease-in-out infinite;
+}
+.aura::after {
+  background: radial-gradient(closest-side, rgb(122 94 56 / 0.5), transparent);
+  right: -22vmax; top: -38vmax; animation: drift-b 24s ease-in-out infinite;
+}
+
+@keyframes marquee { to { transform: translate3d(-50%, 0, 0); } }
+.marquee { animation: marquee 46s linear infinite; }
+.marquee-wrap:hover .marquee { animation-play-state: paused; }
+
+/* ---------- Page transitions (React <ViewTransition>) ---------- */
+@keyframes page-out { to { opacity: 0; transform: translateY(-24px); } }
+@keyframes page-in { from { opacity: 0; transform: translateY(56px); } }
+::view-transition-old(.page) { animation: page-out 0.35s cubic-bezier(0.4, 0, 1, 1) both; }
+::view-transition-new(.page) { animation: page-in 0.8s var(--ease-lux) 0.2s both; }
+/* Chrome stays put while the page changes beneath it */
+.vt-header { view-transition-name: site-header; }
+.vt-sheet { view-transition-name: site-sheet; }
+::view-transition-group(site-header) { z-index: 10; }
+::view-transition-group(site-sheet) { z-index: 20; }
+
+/* ---------- Custom cursor ---------- */
+@media (hover: hover) and (pointer: fine) {
+  html[data-cursor="on"], html[data-cursor="on"] :is(a, button, label, summary, select, [role="button"]) { cursor: none; }
+  html[data-cursor="on"] :is(input, textarea) { cursor: text; }
+}
+
+/* Elements GSAP reveals start hidden only when motion will actually run */
+html[data-motion="on"] [data-reveal] { visibility: hidden; }
+
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .intro { display: none; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
