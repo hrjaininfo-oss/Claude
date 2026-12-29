@@ -24,8 +24,8 @@ def voice(l):
     if w == "narrator": d = comp(hp(x, 70) + .22 * lp(x, 190) + .20 * hp(x, 3500), -22, 3); return [(pan(d, 0), 1.0), (verb(d, HALL), .055)]
     if w == "aarav": d = comp(hp(x, 90), -20, 2.5); r = WARD if l["set"] == "hospital" else ROOM; return [(pan(d, 0), .95), (verb(d, r), .16)]
     if w == "future": q = bp(np.tanh(comp(x, -24, 5) * 2.6), 330, 3300, 3); q = q + .05 * bp(noise(len(x) / SR), 500, 3800)[:len(x)] * (np.abs(lp(np.abs(x), 8)) * 3 + .06); return [(pan(q, .34), 1.0), (verb(q, ROOM), .09)]
-    if i == "p2_d01": q = shift(x, .80) * .7 + x * .35; q = comp(hp(q, 90), -22, 3); return [(pan(q, -.15), .8), (verb(q, HALL), .28)]
-    if w == "double": q = lp(comp(x, -22, 3), 1250 if i != "p1_d02" else 1900, 2) + .10 * x; q = q + .25 * lp(shift(x, .86), 900); return [(pan(q, .42), 1.15), (verb(q, CORR), .42)]
+    if i == "p2_d01": q = shift(x, .84) * .35 + x * .85; q = comp(hp(q, 90), -22, 3); return [(pan(q, -.15), 1.15), (verb(q, HALL), .14)]
+    if w == "double": q = lp(comp(x, -22, 3), 3000, 2) + .22 * x; q = q + .07 * lp(shift(x, .86), 900); return [(pan(q, .42), 1.15), (verb(q, CORR), .11)]
     if w == "video": q = bp(np.tanh(comp(x, -24, 4) * 2.0), 210, 5200); q = np.round(q * 40) / 40 * .35 + q * .65; return [(pan(q, 0), .95), (verb(q, ROOM), .10), (verb(shift(x, .82), HALL), .06)]
     if w == "mother": q = lp(comp(x, -22, 2), 5200); return [(pan(q, .30), .95), (verb(q, HALL), .20), (verb(q, CORR), .10)]
     if w == "nurse": k = np.clip(np.linspace(0, 1, len(x)) * 1.5 + .12, 0, 1); q = lp(x, 900) * (1 - k) * 1.4 + x * k; q = comp(q, -22, 3); return [(pan(q, -.35), .9), (verb(q, HALL), .16)]
@@ -92,9 +92,10 @@ def mix(pid):
             if k == "silence": i, j = n(a), n(a + 1.6); sil[i:j] = np.minimum(sil[i:j], .12); m = min(n(1.2), len(sil) - j); sil[j:j + m] = np.minimum(sil[j:j + m], np.linspace(.12, 1, m)); continue
             y = effect(k) * GAIN.get(k, .6) * g; p = PAN.get(k, 0)
             if k in ("stepOut", "knock", "floor") and k != "floor": y = lp(y, 1500) * 1.25
+            if k == "knock" and any(l["s"] < a < l["e"] for l in P["lines"]): y = y * .5
             F.add(a, pan(y, p)); wet = dict(stepOut=.35, knock=.30, creak=.30, hit=.16, titlehit=.25, sting=.28, drum=.22, thunder=.18, musicbox=.5, musicbox2=.45, notify=.12, bone=.2, whiteout=.4, dissolve=.3, ecg=.10, knob=.2).get(k, .07); F.add(a, verb(y, CORR if k in ("stepOut", "knock", "knob") else HALL), wet)
     M = np.zeros_like(V.x); sc = score(P); m = min(len(M), len(sc)); M[:m] = sc[:m]; e = env_follow(V.x); duck = 1 / (1 + 5.0 * np.clip(e, 0, .35) / .35 * .32)
-    y = V.x * 1.75 + F.x * .60 * (.45 + .55 * duck)[:, None] + (B.x * 3.0 + M * .50) * (duck * sil)[:, None]; y = hp(y, 24)[:n(D)]; y[-n(.35):] *= np.linspace(1, 0, n(.35))[:, None]
+    y = V.x * 1.75 + F.x * .60 * (.15 + .85 * duck)[:, None] + (B.x * 3.0 + M * .50) * (duck * sil)[:, None]; y = hp(y, 24)[:n(D)]; y[-n(.35):] *= np.linspace(1, 0, n(.35))[:, None]
     y = np.tanh(y * 1.1) / 1.1; os.makedirs(f"{ROOT}/out/work", exist_ok=True); raw = f"{ROOT}/out/work/raw_{pid}.wav"; sf.write(raw, y * .7, SR, subtype="FLOAT")
     r = subprocess.run(["ffmpeg", "-hide_banner", "-i", raw, "-af", "loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json", "-f", "null", "-"], capture_output=True, text=True).stderr; j = json.loads(r[r.rindex("{"):r.rindex("}") + 1])
     gain = -14 - float(j["input_i"]); fin = f"{ROOT}/out/work/mix_{pid}.wav"      # fixed gain + true-peak limiter keeps the quiet passages quiet

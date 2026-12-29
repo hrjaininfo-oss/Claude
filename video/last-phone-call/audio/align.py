@@ -10,7 +10,7 @@ import numpy as np, soundfile as sf, torch, librosa
 from transformers import Wav2Vec2ForCTC, Wav2Vec2Processor
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = f"{HERE}/.."; VO = os.environ.get("TLPC_WORK", "/opt/tlpc/work") + "/voice"; OUT = f"{ROOT}/assets/voice"; os.makedirs(OUT, exist_ok=True)
 SCRIPT = json.load(open(f"{ROOT}/production/script.json", encoding="utf-8")); MID = "theainerd/Wav2Vec2-large-xlsr-hindi"
-torch.set_num_threads(2); proc = Wav2Vec2Processor.from_pretrained(MID); net = Wav2Vec2ForCTC.from_pretrained(MID).eval(); VOC = proc.tokenizer.get_vocab(); BL = proc.tokenizer.pad_token_id; BAR = VOC.get("|")
+torch.set_num_threads(int(os.environ.get("THREADS", 2))); proc = Wav2Vec2Processor.from_pretrained(MID); net = Wav2Vec2ForCTC.from_pretrained(MID).eval(); VOC = proc.tokenizer.get_vocab(); BL = proc.tokenizer.pad_token_id; BAR = VOC.get("|")
 norm = lambda s: re.sub(r"\s+", " ", re.sub(r"[^\u0900-\u097F ]", " ", unicodedata.normalize("NFC", s).replace("़", ""))).strip()
 def cer(a, b):
     a, b = a.replace(" ", ""), b.replace(" ", ""); d = np.arange(len(b) + 1)
