@@ -19,18 +19,26 @@ def shift(x, r):  # resample-based pitch drop with length kept by granular overl
     from scipy.signal import resample; m = int(len(x) / r); y = resample(x, m); g, h = 2048, 512; out = np.zeros(len(x) + g); w = np.hanning(g); nn = np.zeros(len(x) + g)
     for o in range(0, len(x) - 1, h): i = int(o * (m - g) / max(1, len(x))); s = y[i:i + g]; out[o:o + len(s)] += s * w[:len(s)]; nn[o:o + len(s)] += w[:len(s)]
     return out[:len(x)] / np.maximum(nn[:len(x)], .3)
+def peak(x, f, g, q=1.):     # one bell of an equaliser, gain in dB
+    from scipy.signal import lfilter; A = 10 ** (g / 40); w = 2 * np.pi * f / SR; al = np.sin(w) / (2 * q); c = np.cos(w); return lfilter([1 + al * A, -2 * c, 1 - al * A], [1 + al / A, -2 * c, 1 - al / A], x)
+def clean(x, low=80, mud=-3.5, pres=4.5, air=2.5, ratio=3.):
+    """speech chain: rumble out, boxiness down, consonants forward, even level"""
+    x = hp(x, low); x = peak(x, 280, mud, .9); x = peak(x, 3100, pres, .8); x = peak(x, 6200, air, .9); return comp(x, -24, ratio)
+def even(d, wet=()):         # every line lands on the same speech loudness, whatever its colour
+    from scipy.ndimage import uniform_filter1d; p = uniform_filter1d(d ** 2, n(.1))[::480]; v = p[p > p.max() * .02]; g = .115 / np.sqrt(v.mean()); return g
 def voice(l):
-    x = load(l["id"]); x = np.concatenate([x, np.zeros(n(.3))]); w = l["who"]; i = l["id"]
-    if w == "narrator": d = comp(hp(x, 70) + .22 * lp(x, 190) + .20 * hp(x, 3500), -22, 3); return [(pan(d, 0), 1.0), (verb(d, HALL), .055)]
-    if w == "aarav": d = comp(hp(x, 90), -20, 2.5); r = WARD if l["set"] == "hospital" else ROOM; return [(pan(d, 0), .95), (verb(d, r), .16)]
-    if w == "future": q = bp(np.tanh(comp(x, -24, 5) * 2.6), 330, 3300, 3); q = q + .05 * bp(noise(len(x) / SR), 500, 3800)[:len(x)] * (np.abs(lp(np.abs(x), 8)) * 3 + .06); return [(pan(q, .34), 1.0), (verb(q, ROOM), .09)]
-    if i == "p2_d01": q = shift(x, .84) * .35 + x * .85; q = comp(hp(q, 90), -22, 3); return [(pan(q, -.15), 1.15), (verb(q, HALL), .14)]
-    if w == "double": q = lp(comp(x, -22, 3), 3000, 2) + .22 * x; q = q + .07 * lp(shift(x, .86), 900); return [(pan(q, .42), 1.15), (verb(q, CORR), .11)]
-    if w == "video": q = bp(np.tanh(comp(x, -24, 4) * 2.0), 210, 5200); q = np.round(q * 40) / 40 * .35 + q * .65; return [(pan(q, 0), .95), (verb(q, ROOM), .10), (verb(shift(x, .82), HALL), .06)]
-    if w == "mother": q = lp(comp(x, -22, 2), 5200); return [(pan(q, .30), .95), (verb(q, HALL), .20), (verb(q, CORR), .10)]
-    if w == "nurse": k = np.clip(np.linspace(0, 1, len(x)) * 1.5 + .12, 0, 1); q = lp(x, 900) * (1 - k) * 1.4 + x * k; q = comp(q, -22, 3); return [(pan(q, -.35), .9), (verb(q, HALL), .16)]
-    if w == "doctor": q = comp(hp(x, 80), -21, 3); return [(pan(q, .16), 1.0), (verb(q, WARD), .20)]
-    return [(pan(x, 0), 1.)]
+    """the words stay dry, wide-band and in the middle; each source keeps only a light tint of its own"""
+    x = load(l["id"]); x = np.concatenate([x, np.zeros(n(.3))]); w = l["who"]; i = l["id"]; o = lambda d, p, *wet: [(pan(d, p), even(d))] + [(verb(q, r), g * even(d)) for q, r, g in wet]
+    if w == "narrator": d = clean(x, 70); return o(d, 0, (d, HALL, .022))
+    if w == "aarav": d = clean(x, 90); return o(d, 0, (d, WARD if l["set"] == "hospital" else ROOM, .07))
+    if w == "future": c = clean(x, 120, -4, 5, 1.5, 4); q = bp(np.tanh(c * 1.6), 220, 6800, 2) * .8 + c * .35; q = q + .012 * bp(noise(len(x) / SR), 600, 5000)[:len(x)]; return o(q, .14, (q, ROOM, .04))
+    if i == "p2_d01": c = clean(x, 80, -2, 4.5, 2); q = c + .16 * lp(shift(x, .84), 700); return o(q, -.10, (q, HALL, .05))
+    if w == "double": c = clean(x, 90, -2, 4.5, 2); q = c + .14 * lp(shift(x, .86), 600); return o(q, .18, (q, CORR, .045))
+    if w == "video": c = clean(x, 140, -4, 5, 1, 4); q = bp(np.tanh(c * 1.5), 180, 6500, 2) * .8 + c * .3; return o(q, 0, (q, ROOM, .05), (shift(x, .82), HALL, .015))
+    if w == "mother": d = clean(x, 110, -2.5, 4, 2, 2.5); return o(d, .10, (d, HALL, .060))
+    if w == "nurse": k = np.clip(np.linspace(0, 1, len(x)) * 6 + .3, 0, 1); d = clean(x, 120); q = lp(d, 1600) * (1 - k) + d * k; return o(q, -.14, (q, HALL, .045))
+    if w == "doctor": d = clean(x, 80); return o(d, .07, (d, WARD, .08))
+    d = clean(x); return o(d, 0)
 PAN = dict(vibrate=-.2, step=0, stepOut=.42, floor=.4, knob=.35, creak=.4, knock=.42, ecg=.45, flatline=.45, thunder=-.35, bulb=.2, tick=-.3, tock=-.3, ticks=-.2, static=.3, breath=0, glass=-.2, type=.1, notify=.1, tone=.3)
 GAIN = dict(vibrate=.42, hit=.75, thunder=.62, whoosh=.45, titlehit=.75, tick=.5, tock=.6, ticks=.55, sigh=.5, breath=.55, click=.5, static=.40, cloth=.40, step=.40, stepOut=.75, floor=.50, knob=.75, heart=.75, bulb=.8, riser=.42, sting=.58, drum=.85, bone=.6, thud=.9, crack=.6, glass=.6, surge=.5, flash=.7, rewind=.5, beep=.6, notify=.55, type=.5, knock=.95, vhs=.6, ecg=.55, flatline=.7, tone=.8, creak=.60, paper=.6, dissolve=.7, whiteout=.7, glitch=.45, drone=.6)
 LULL = [440, 0, 523.25, 587.33, 659.26, 0, 587.33, 523.25, 440, 0, 392, 440, 349.23, 0, 0, 329.63]
@@ -94,13 +102,17 @@ def mix(pid):
             if k in ("stepOut", "knock", "floor") and k != "floor": y = lp(y, 1500) * 1.25
             if k == "knock" and any(l["s"] < a < l["e"] for l in P["lines"]): y = y * .5
             F.add(a, pan(y, p)); wet = dict(stepOut=.35, knock=.30, creak=.30, hit=.16, titlehit=.25, sting=.28, drum=.22, thunder=.18, musicbox=.5, musicbox2=.45, notify=.12, bone=.2, whiteout=.4, dissolve=.3, ecg=.10, knob=.2).get(k, .07); F.add(a, verb(y, CORR if k in ("stepOut", "knock", "knob") else HALL), wet)
-    M = np.zeros_like(V.x); sc = score(P); m = min(len(M), len(sc)); M[:m] = sc[:m]; e = env_follow(V.x); duck = 1 / (1 + 5.0 * np.clip(e, 0, .35) / .35 * .32)
-    y = V.x * 1.75 + F.x * .60 * (.15 + .85 * duck)[:, None] + (B.x * 3.0 + M * .50) * (duck * sil)[:, None]; y = hp(y, 24)[:n(D)]; y[-n(.35):] *= np.linspace(1, 0, n(.35))[:, None]
+    M = np.zeros_like(V.x); sc = score(P); m = min(len(M), len(sc)); M[:m] = sc[:m]; q = np.zeros(len(V.x))
+    for l in P["lines"]: q[max(0, n(l["s"] - .18)):n(l["e"] + .10)] = 1
+    from scipy.ndimage import uniform_filter1d; talk = np.clip(uniform_filter1d(uniform_filter1d(q, n(.22)), n(.12)), 0, 1)      # beds step back just before a line starts and return after it
+    dB, dM, dF = 10 ** (-9.5 * talk / 20), 10 ** (-10.5 * talk / 20), 10 ** (-8.0 * talk / 20)
+    low = lp(M[:, 0], 900), lp(M[:, 1], 900); M = np.stack([low[c] * (1 - .0) + (M[:, c] - low[c]) * (1 - .55 * talk) for c in (0, 1)], 1)      # and the music leaves the consonant range free
+    y = V.x * 1.75 + F.x * .60 * dF[:, None] + (B.x * 3.0 * dB[:, None] + M * .50 * dM[:, None]) * sil[:, None]; y = hp(y, 24)[:n(D)]; y[-n(.35):] *= np.linspace(1, 0, n(.35))[:, None]
     y = np.tanh(y * 1.1) / 1.1; os.makedirs(f"{ROOT}/out/work", exist_ok=True); raw = f"{ROOT}/out/work/raw_{pid}.wav"; sf.write(raw, y * .7, SR, subtype="FLOAT")
     r = subprocess.run(["ffmpeg", "-hide_banner", "-i", raw, "-af", "loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json", "-f", "null", "-"], capture_output=True, text=True).stderr; j = json.loads(r[r.rindex("{"):r.rindex("}") + 1])
     gain = -14 - float(j["input_i"]); fin = f"{ROOT}/out/work/mix_{pid}.wav"      # fixed gain + true-peak limiter keeps the quiet passages quiet
     for _ in range(2):
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", raw, "-af", f"volume={gain:.2f}dB,aresample=192000,alimiter=limit=0.80:attack=4:release=90:level=false,aresample=48000", fin], check=True)
         r = subprocess.run(["ffmpeg", "-hide_banner", "-i", fin, "-af", "loudnorm=print_format=json", "-f", "null", "-"], capture_output=True, text=True).stderr; k = json.loads(r[r.rindex("{"):r.rindex("}") + 1]); gain += -14 - float(k["input_i"])
-    lv = lambda a: round(20 * np.log10(np.sqrt((a[:n(D)] ** 2).mean()) + 1e-9), 1); print("part", pid, "dur", round(D, 2), "rms voice/fx/bed/music", lv(V.x * 1.75), lv(F.x * .6), lv(B.x * 3 * duck[:, None]), lv(M * .5), "in LUFS", j["input_i"], "out LUFS", k["input_i"], "TP", k["input_tp"], "LRA", k["input_lra"])
+    lv = lambda a: round(20 * np.log10(np.sqrt((a[:n(D)] ** 2).mean()) + 1e-9), 1); print("part", pid, "dur", round(D, 2), "rms voice/fx/bed/music", lv(V.x * 1.75), lv(F.x * .6), lv(B.x * 3 * dB[:, None]), lv(M * .5), "in LUFS", j["input_i"], "out LUFS", k["input_i"], "TP", k["input_tp"], "LRA", k["input_lra"])
 for p in [int(a) for a in sys.argv[1:]] or [1, 2, 3]: mix(p)

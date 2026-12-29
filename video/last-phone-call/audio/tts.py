@@ -3,7 +3,7 @@
 
 1. Kokoro-82M (Apache-2.0) synthesises a short *reference* for every cast member,
    so no real person's voice is cloned.
-2. Chatterbox Multilingual (MIT) performs each script line in that voice with a
+2. Chatterbox Multilingual Hindi v3 (MIT) performs each script line in that voice with a
    per-line emotion level ("ex" in script.json).
 3. A Hindi wav2vec2 recogniser transcribes every take. The take closest to the
    script wins, and its character timings are saved for lip-sync.
@@ -16,16 +16,16 @@ import numpy as np, soundfile as sf
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = json.load(open(f"{HERE}/../production/script.json", encoding="utf-8"))
 KOK = os.environ.get("KOKORO_DIR", "/opt/tlpc/models/kokoro")
-WORK = os.environ.get("TLPC_WORK", "/opt/tlpc/work") + "/voice"
+WORK = os.environ.get("TLPC_WORK", "/opt/tlpc/work") + "/voice3"
 os.makedirs(WORK, exist_ok=True)
 
 # style blends: every voice in the film is synthetic
 CAST = {
-    "narrator": ({"hm_psi": .55, "bm_george": .45}, .88, "यह कहानी उस रात की है, जब सब कुछ बदल गया। अंधेरे में कोई था, जो धीरे-धीरे पास आ रहा था।"),
-    "aarav":    ({"hm_omega": 1.0}, 1.0, "मुझे समझ नहीं आ रहा कि ये सब क्या हो रहा है। मैं अपने कमरे में अकेला था, और तभी किसी ने मुझे बुलाया।"),
+    "narrator": ({"hm_psi": 1.0}, .90, "यह कहानी उस रात की है, जब सब कुछ बदल गया। अंधेरे में कोई था, जो धीरे-धीरे पास आ रहा था।"),
+    "aarav":    ({"hm_omega": 1.0}, .95, "मुझे समझ नहीं आ रहा कि ये सब क्या हो रहा है। मैं अपने कमरे में अकेला था, और तभी किसी ने मुझे बुलाया।"),
     "mother":   ({"hf_beta": 1.0}, .86, "बेटा, तुम ठीक तो हो ना? मैं हमेशा तुम्हारे साथ हूँ। तुम्हें किसी चीज़ से डरने की ज़रूरत नहीं है।"),
-    "nurse":    ({"hf_alpha": 1.0}, 1.08, "जल्दी आइए, यहाँ कुछ हो रहा है! मरीज़ को देखिए, उनकी हालत बदल रही है।"),
-    "doctor":   ({"hm_psi": .5, "am_michael": .5}, .95, "घबराइए मत, अब आप बिल्कुल सुरक्षित हैं। आपको थोड़ा आराम करना चाहिए, हम आपका ध्यान रखेंगे।"),
+    "nurse":    ({"hf_alpha": 1.0}, 1.0, "जल्दी आइए, यहाँ कुछ हो रहा है! मरीज़ को देखिए, उनकी हालत बदल रही है।"),
+    "doctor":   ({"hm_psi": .45, "hm_omega": .55}, .90, "घबराइए मत, अब आप बिल्कुल सुरक्षित हैं। आपको थोड़ा आराम करना चाहिए, हम आपका ध्यान रखेंगे।"),
 }
 VOICE_OF = {"future": "aarav", "double": "aarav", "video": "aarav"}
 lines = [l for p in SCRIPT["parts"] for l in p["lines"]]
@@ -47,11 +47,21 @@ def refs():
         sf.write(f"{WORK}/ref_{who}.wav", a, 24000)
         print(who, round(len(a) / 24000, 2), "s")
 
+def load_hi(torch, C):
+    """the dedicated Hindi finetune of the third-generation model"""
+    from pathlib import Path
+    from huggingface_hub import snapshot_download
+    from safetensors.torch import load_file
+    from chatterbox.mtl_tts import T3, T3Config, S3Gen, VoiceEncoder, MTLTokenizer
+    d = Path(snapshot_download("ResembleAI/chatterbox", allow_patterns=["ve.pt", "Cangjie5_TC.json"])); h = Path(snapshot_download("ResembleAI/Chatterbox-Multilingual-hi", allow_patterns=["*.safetensors", "*.json"]))
+    ve = VoiceEncoder(); ve.load_state_dict(torch.load(d / "ve.pt", map_location="cpu", weights_only=True)); t3 = T3(T3Config.multilingual()); t3.load_state_dict(load_file(h / "t3_hi.safetensors"))
+    g = S3Gen(); print("s3gen", g.load_state_dict(load_file(h / "s3gen_v3.safetensors"), strict=False)); return C(t3.eval(), g.eval(), ve.eval(), MTLTokenizer(str(h / "grapheme_mtl_merged_expanded_v1.json")), "cpu")
+
 def speak(prefix="", takes=2):
     import torch
     from chatterbox.mtl_tts import ChatterboxMultilingualTTS
     torch.set_num_threads(int(os.environ.get("THREADS", 4)))
-    m = ChatterboxMultilingualTTS.from_pretrained("cpu")
+    m = load_hi(torch, ChatterboxMultilingualTTS)
     for l in lines:
         if not l["id"].startswith(tuple(prefix.split(","))): continue
         for k in (range(takes) if isinstance(takes, int) else takes):
@@ -59,8 +69,8 @@ def speak(prefix="", takes=2):
             if os.path.exists(out): continue
             t = time.time(); torch.manual_seed(100 + 17 * k)
             who = VOICE_OF.get(l["who"], l["who"])
-            w = m.generate(l["say"], "hi", audio_prompt_path=f"{WORK}/ref_{who}.wav", exaggeration=l["ex"],
-                           cfg_weight=.5 if l["ex"] < .7 else .35, temperature=.7)
+            w = m.generate(l["say"], "hi", audio_prompt_path=f"{WORK}/ref_{who}.wav", exaggeration=min(.72, .30 + .42 * l["ex"]),
+                           cfg_weight=.5, temperature=.6)
             sf.write(out, w.squeeze().numpy(), m.sr)
             print(l["id"], k, round(w.shape[-1] / m.sr, 2), "s audio in", round(time.time() - t, 1), "s", flush=True)
 

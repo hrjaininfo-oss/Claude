@@ -26,8 +26,8 @@ export class Character {
     this.idx = bn.map(b => b.name); this.D = {}; this.P = {}; this.sm = {}; this.idx.forEach(n => { this.D[n] = Q(); this.P[n] = this.rest[n].clone(); this.sm[n] = new T.Matrix4(); });
     const R = this.rest; this.k = R.head.y / 1.60; this.neckLen = R.head.distanceTo(R.neck_01);
     const eyeY = R.eye_l.y, u = { uEyeP: { value: new T.Vector4(Math.abs(R.eye_l.x), eyeY, R.eye_l.z, (opt.k ?? 1)) } };
-    this.mSkin = M.skin({ ...(opt.skin || {}), uniforms: u }); this.mEye = M.eye(opt.iris); this.mHair = M.hair(opt.hair, 6, 1, opt.grey || 0); this.mBrow = M.hair(opt.hair, 2.2, .85, (opt.grey || 0) * .6, .12);
-    const cl = opt.cloth || {}, mats = { skin: this.mSkin, eye: this.mEye, hair: this.mHair, brows: this.mBrow, lash: M.lash(), teeth: M.teethMat(), tongue: M.mouthMat([.34, .09, .08], .3), cloth_top: M.cloth(cl.topTex || 'knit', cl.top ?? 0x16323b, 9, 1, cl.vary ?? 1), cloth_pants: M.cloth('fabric', cl.pants ?? 0x26282c, 9, 1, cl.vary ?? 1), cloth_coat: M.cloth('fabric', cl.coat ?? 0xb9bfc2, 10, 1, 0), glasses: M.plain(0x0a0a0b, .22), steth: M.plain(0x0c1118, .35) };
+    this.mSkin = M.skin({ map: name, ...(opt.skin || {}), uniforms: u }); this.mEye = M.eye(opt.iris); this.mHair = M.hair(opt.hair, 6, 1, opt.grey || 0, opt.gloss ?? .42); this.mBrow = M.hair(opt.hair, 1, .95, (opt.grey || 0) * .6, .12);
+    const cl = opt.cloth || {}, mats = { skin: this.mSkin, eye: this.mEye, hair: this.mHair, brows: this.mBrow, lash: M.lash(), teeth: M.teethMat(), tongue: M.mouthMat([.17, .042, .038], .55), cloth_top: M.cloth(cl.topTex || 'knit', cl.top ?? 0x16323b, 9, 1, cl.vary ?? 1), cloth_pants: M.cloth('fabric', cl.pants ?? 0x26282c, 9, 1, cl.vary ?? 1), cloth_coat: M.cloth('fabric', cl.coat ?? 0xb9bfc2, 10, 1, 0), glasses: M.plain(0x0a0a0b, .22), steth: M.plain(0x0c1118, .35) };
     const names = this.idx, bm = this.boneMatrices = new Float32Array(names.length * 16);
     for (const m of ms) {
       const n = m.name.replace(/_\d+$/, ''), mn = m.material.name.split('.')[0], ge = m.geometry, isHair = mn === 'hair'; const mt = n.startsWith('brows') ? mats.brows : mats[mn] || mats.cloth_top;

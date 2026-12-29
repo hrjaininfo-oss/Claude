@@ -22,19 +22,20 @@ rng = np.random.default_rng(7)
 
 RACE = {"caucasian": .55, "asian": .15, "african": .30}      # South-Asian blend
 CAST = {
- "aarav": dict(gender=1, age=.46, muscle=.5, weight=.42, height=.56, prop=.8, hair="crop", top="tee_long", hair_len=1.0,
-    detail={"head/head-oval":.45,"eyes/{s}-eye-scale-incr":.42,"nose/nose-scale-horiz-decr":.25,"nose/nose-hump-incr":.12,
-            "chin/chin-width-decr":.15,"cheek/{s}-cheek-bones-incr":.25,"mouth/mouth-lowerlip-volume-incr":.25,"mouth/mouth-upperlip-volume-incr":.15,
-            "eyes/{s}-eye-bag-incr":.15,"neck/neck-scale-vert-incr":.2}),
+ "aarav": dict(gender=1, age=.48, muscle=.5, weight=.47, height=.56, prop=.8, hair="crop", top="tee_long", hair_len=1.0,
+    detail={"head/head-oval":.15,"head/head-square":.12,"head/head-scale-vert-decr":.22,"forehead/forehead-scale-vert-decr":.25,"eyes/{s}-eye-scale-incr":.28,"eyes/{s}-eye-eyefold-concave":.35,
+            "nose/nose-scale-horiz-decr":.12,"nose/nose-hump-incr":.16,"nose/nose-point-width-decr":.15,"chin/chin-height-decr":.38,"chin/chin-width-incr":.10,"chin/chin-bones-incr":.25,"chin/chin-prominent-incr":.12,
+            "cheek/{s}-cheek-bones-incr":.30,"cheek/{s}-cheek-inner-decr":.15,"mouth/mouth-scale-horiz-decr":.22,"mouth/mouth-lowerlip-volume-incr":.22,"mouth/mouth-upperlip-volume-incr":.12,"mouth/mouth-philtrum-volume-incr":.45,
+            "mouth/mouth-cupidsbow-incr":.40,"mouth/mouth-laugh-lines-in":.20,"eyes/{s}-eye-bag-incr":.18,"neck/neck-scale-vert-incr":.12,"neck/neck-scale-horiz-incr":.12,"torso/measure-shoulder-dist-decr":.30}),
  "doctor": dict(gender=1, age=.80, muscle=.5, weight=.62, height=.55, prop=.6, hair="side", top="coat", hair_len=.8,
     detail={"head/head-square":.35,"nose/nose-scale-depth-incr":.35,"nose/nose-hump-incr":.35,"eyes/{s}-eye-bag-incr":.5,"chin/chin-width-incr":.3,
-            "eyes/{s}-eye-scale-incr":.1}),
+            "eyes/{s}-eye-scale-incr":.1,"chin/chin-height-decr":.25,"mouth/mouth-philtrum-volume-incr":.4,"mouth/mouth-laugh-lines-in":.5,"mouth/mouth-cupidsbow-incr":.25,"torso/measure-shoulder-dist-decr":.25}),
  "nurse": dict(gender=0, age=.5, muscle=.45, weight=.45, height=.5, prop=.8, hair="bun", top="tee", hair_len=1.0,
-    detail={"head/head-oval":.5,"eyes/{s}-eye-scale-incr":.4}),
- "mother": dict(gender=0, age=.58, muscle=.45, weight=.52, height=.5, prop=.8, hair="bun", top="tee_long", hair_len=1.0,
-    detail={"head/head-round":.3,"eyes/{s}-eye-scale-incr":.35,"mouth/mouth-lowerlip-volume-incr":.2}),
- "child": dict(gender=1, age=.27, muscle=.5, weight=.45, height=.5, prop=.7, hair="crop", top="tee", hair_len=.85,
-    detail={"eyes/{s}-eye-scale-incr":.3}),
+    detail={"head/head-oval":.4,"eyes/{s}-eye-scale-incr":.3,"mouth/mouth-philtrum-volume-incr":.4,"mouth/mouth-cupidsbow-incr":.35}),
+ "mother": dict(gender=0, age=.58, muscle=.45, weight=.52, height=.5, prop=.8, hair="bun", loose=True, top="tee_long", hair_len=1.0,
+    detail={"head/head-round":.3,"eyes/{s}-eye-scale-incr":.35,"mouth/mouth-lowerlip-volume-incr":.2,"chin/chin-width-decr":.35,"chin/chin-height-decr":.15,"nose/nose-scale-horiz-decr":.25}),
+ "child": dict(gender=1, age=.235, muscle=.45, weight=.50, height=.5, prop=.7, hair="crop", top="tee", hair_len=.85,
+    detail={"head/head-round":.45,"cheek/{s}-cheek-volume-incr":.35,"eyes/{s}-eye-scale-incr":.45,"mouth/mouth-scale-horiz-decr":.2,"nose/nose-scale-vert-decr":.2}),
 }
 # morph name -> expression units
 MORPHS = {
@@ -240,19 +241,19 @@ def hairline(az, H, style):
     if style == "bun": pts[4:7, 1] = [.018, .010, .012]
     return ey + k * np.interp(np.abs(az), pts[:, 0], pts[:, 1])
 
-def make_hair(v, H, bv, style, Lm):
+def make_hair(v, H, bv, style, Lm, loose=False):
     k = H["k"]; faces = [f for f, g in zip(FACES, FGRP) if g == "body"]
     f = np.array([x if len(x) == 4 else x + [x[-1]] for x in faces]); P = v[f]; C = P.mean(1)
     ok = (C[:, 1] > H["eye"][1] - .08 * k); P, C = P[ok], C[ok]
     ar = np.linalg.norm(np.cross(P[:, 2] - P[:, 0], P[:, 3] - P[:, 1]), axis=1) / 2
     def az_of(p): d = p - H["c"]; return np.degrees(np.arctan2(d[:, 0], d[:, 2]))
-    n = {"crop": 9000, "side": 7500, "bun": 6500}[style]
+    n = {"crop": 9000, "side": 7500, "bun": 9000}[style]
     pick = rng.choice(len(P), n * 3, p=ar / ar.sum()); a, b = rng.random((2, n * 3, 1))
     p = (P[pick, 0] * (1 - a) + P[pick, 1] * a) * (1 - b) + (P[pick, 3] * (1 - a) + P[pick, 2] * a) * b
-    az = az_of(p); jitter = rng.normal(0, .0025 * k, len(p)); p = p[p[:, 1] > hairline(az, H, style) + jitter]
+    az = az_of(p); hh = (p[:, 1] - hairline(az, H, style)) / k; p = p[rng.random(len(p)) < smoothstep(*((-.0055, .0085) if style != "bun" else (-.0075, .0140)), hh)]
     p = p[np.linalg.norm((p - H["c"]) * [1, .8, .8], axis=1) > .055 * k][:n]        # drop inner-ear hits
     nrm = np.array([z2y(np.array(bv.find_nearest(Vector(y2z(x).tolist()))[1])) for x in p])
-    nrm = np.where((nrm * (p - H["c"])).sum(1, keepdims=True) < 0, -nrm, nrm); n = len(p); az = az_of(p)
+    edge = smoothstep(-.004, .018, (p[:, 1] - hairline(az_of(p), H, style)) / k); nrm = np.where((nrm * (p - H["c"])).sum(1, keepdims=True) < 0, -nrm, nrm); n = len(p); az = az_of(p)
     hgt = np.clip((p[:, 1] - H["eye"][1]) / (H["top"] - H["eye"][1]), 0, 1); topw = smoothstep(.45, .85, hgt)
     crown = np.array([.012 * k, H["top"], H["c"][2] - .045 * k]); flow = p - crown
     if style == "crop":
@@ -268,6 +269,7 @@ def make_hair(v, H, bv, style, Lm):
     tan = flow - (flow * nrm).sum(1, keepdims=True) * nrm; tan /= np.linalg.norm(tan, axis=1, keepdims=True) + 1e-9
     d = tan + nrm * lift[:, None] + cl + rng.normal(0, .10 if style != "bun" else .015, (n, 3)); d /= np.linalg.norm(d, axis=1, keepdims=True)
     L = L * (.72 + .5 * hs) * rng.uniform(.8, 1.12, n) if style != "bun" else L * rng.uniform(.8, 1.05, n)
+    if style != "bun": L = L * (.50 + .50 * edge)
     S = 7; path = [p - nrm * .001 * k]; cur = p.copy(); mind = (.0012 + .0030 * topw) * k
     for s in range(S - 1):
         cur = cur + d * (L / (S - 1))[:, None]
@@ -278,8 +280,20 @@ def make_hair(v, H, bv, style, Lm):
         path.append(cur.copy()); prev = path[-2]; d = cur - prev; d /= np.linalg.norm(d, axis=1, keepdims=True) + 1e-9
         tgt = tan if style != "bun" else (lambda f: f / (np.linalg.norm(f, axis=1, keepdims=True) + 1e-9))(knot - cur)
         d = d + tgt * (.10 if style != "bun" else .8); d[:, 1] -= grav * (s + 1) / 3; d /= np.linalg.norm(d, axis=1, keepdims=True) + 1e-9
-    path = np.stack(path, 1); w = rng.uniform(.0028, .0052, n) * k * (.7 + .4 * topw)
+    path = np.stack(path, 1); w = rng.uniform(.0028, .0052, n) * k * (.7 + .4 * topw) * (.34 + .66 * edge)
     V, F, U, R = cards(path, nrm, w, np.clip(.6 * hs + .4 * rng.random(n), 0, 1))
+    if loose:                                                # long hair falling from behind the ears over the shoulders
+        m = 5200; sd = rng.choice([-1, 1], m); a = np.radians(rng.uniform(74, 180, m)); lk = np.round(a * 9) / 9; T_ = np.linspace(0, 1, 15); ln = (.27 + .05 * rng.random(m)) * k; fr = np.clip((np.radians(128) - a) / .9, 0, 1); q = np.zeros((m, 15, 3)); y0 = H["eye"][1] + rng.uniform(-.012, .050, m) * k
+        rx, rz = (.0700 + .010 * rng.random(m)) * k, (.082 + .010 * rng.random(m)) * k
+        for j, tt in enumerate(T_):
+            wv = np.sin(tt * 9 + lk * 23 + sd) * .0045 * k * tt; b = tt ** .8; spread = 1 + .10 * b
+            q[:, j, 0] = sd * (np.sin(a) * rx * spread + (.012 * fr * b) * k) + wv; q[:, j, 1] = y0 - ln * tt; q[:, j, 2] = H["c"][2] + np.cos(a) * rz * (1 - .15 * b) + fr * b * .055 * k + wv * .7
+            for i in range(m):
+                h_, n_, _, _ = bv.find_nearest(Vector(y2z(q[i, j]).tolist())); h_, n_ = z2y(np.array(h_)), z2y(np.array(n_)); mn = (.0025 + (.020 if q[i, j, 1] < H["eye"][1] - .15 * k else .004) * min(1, tt * 3) + .006 * rng.random()) * k
+                if (q[i, j] - h_) @ n_ < mn: q[i, j] = h_ + n_ * mn
+        for _ in range(3): q[:, 1:-1] = q[:, 1:-1] * .5 + .25 * (q[:, 2:] + q[:, :-2])
+        nn = np.stack([sd * np.sin(a), np.zeros(m), np.cos(a)], 1); v3, f3, u3, r3 = cards(q, nn, np.full(m, .0050 * k), rng.random(m)); F += [[x + len(V) for x in g] for g in f3]; V = np.concatenate([V, v3]); U = np.concatenate([U, u3]); R = np.concatenate([R, r3])
+        return V, F, U, R
     if style == "bun":                                       # knot built from wound strands
         m = 420; th = rng.uniform(0, 2 * np.pi, m); ph = rng.uniform(-1.2, 1.2, m); r = .030 * k * rng.uniform(.9, 1.04, m); ctr = np.array([0, H["eye"][1] + .02 * k, H["back"] - .018 * k])
         t = th[:, None] + np.linspace(0, 1.5, S)[None]; e = ph[:, None] + .3 * np.sin(np.linspace(0, 1.5, S)[None] * 2 + th[:, None])
@@ -288,21 +302,22 @@ def make_hair(v, H, bv, style, Lm):
         F += [[x + len(V) for x in g] for g in f2]; V = np.concatenate([V, v2]); U = np.concatenate([U, u2]); R = np.concatenate([R, r2])
     return V, F, U, R
 
+BROW_U, BROW_ARCH, BROW_TH = [0, .25, .62, 1], [.0, .0030, .0058, -.0010], [.0040, .0043, .0034, .0012]      # the skin shader paints the same curve under the hairs
 def make_brows(v, H, bv, gender):
-    P, Nn, D = [], [], []; k = H["k"]
-    for s, e in ((1, H["eL"]), (-1, H["eR"])):
-        sx = np.sign(e[0]); m = 300 if gender else 220
-        u = rng.random(m) ** .92; arch = np.interp(u, [0, .25, .62, 1], [.0, .0035, .0065, -.002]); th = np.interp(u, [0, .15, .55, 1], [.0026, .0034, .0024, .0007]) * (1 if gender else .7)
-        x = np.interp(u, [0, 1], [.0125, .054]) * k; y = e[1] + (.0195 + arch + (rng.random(m) - .5) * 2 * th) * k
-        for i in range(m):
+    """single fine hairs following a growth map: upright at the nose, sweeping outwards, the two rows leaning into each other"""
+    P, Nn, D, LL = [], [], [], []; k = abs(H["eL"][0]) / .032
+    for e in (H["eL"], H["eR"]):
+        sx = np.sign(e[0]); m = 560 if gender else 400; u = np.clip(rng.beta(1.15, 1.05, m), 0, 1); g = 1 if gender else .66
+        q = np.clip(rng.normal(0, .60, m), -1.25, 1.25); arch = np.interp(u, BROW_U, BROW_ARCH); th = np.interp(u, BROW_U, BROW_TH) * g
+        ok = rng.random(m) < smoothstep(-.05, .22, u) * .75 + .25 * (u > .06); x = (.0128 + .0405 * u + rng.normal(0, .0004, m)) * k; y = e[1] + (.0180 + arch + q * th) * k
+        for i in np.where(ok)[0]:
             h = bv.ray_cast(Vector(y2z([sx * x[i], y[i], e[2] + .08]).tolist()), Vector((0, 1, 0)))
             if h[0] is None: continue
-            P.append(z2y(np.array(h[0]))); Nn.append(z2y(np.array(h[1])))
-            D.append([sx * (.35 + .75 * u[i]), .95 - 1.25 * u[i] + rng.normal(0, .12), rng.normal(0, .05)])
-    P, Nn, D = map(np.array, (P, Nn, D)); Nn *= np.sign((Nn[:, 2:3])); D -= (D * Nn).sum(1, keepdims=True) * Nn; D /= np.linalg.norm(D, axis=1, keepdims=True)
-    L = rng.uniform(.0048, .0076, len(P)) * k; t = np.linspace(0, 1, 4)[None, :, None]
-    path = P[:, None] + D[:, None] * L[:, None, None] * t + Nn[:, None] * (.0004 + .0011 * np.sin(t * 2.6)) * k
-    return cards(path, Nn, np.full(len(P), .0011) * k, rng.random(len(P)))
+            ang = np.interp(u[i], [0, .12, .35, .7, 1], [82, 62, 34, 12, -14]) - q[i] * np.interp(u[i], [0, .3, 1], [6, 26, 14]) + rng.normal(0, 7)
+            P.append(z2y(np.array(h[0]))); Nn.append(z2y(np.array(h[1]))); D.append([sx * np.cos(np.radians(ang)), np.sin(np.radians(ang)), 0]); LL.append(np.interp(u[i], [0, .3, .8, 1], [.0062, .0088, .0078, .0052]) * rng.uniform(.75, 1.15) * (1 if gender else .85))
+    P, Nn, D, LL = map(np.array, (P, Nn, D, LL)); Nn *= np.sign((Nn[:, 2:3])); D -= (D * Nn).sum(1, keepdims=True) * Nn; D /= np.linalg.norm(D, axis=1, keepdims=True)
+    t = np.linspace(0, 1, 5)[None, :, None]; path = P[:, None] + D[:, None] * LL[:, None, None] * k * t + Nn[:, None] * (.0002 + .0008 * np.sin(t * 2.7)) * k; path[:, :, 1] -= (LL[:, None] * .10 * k * t[..., 0] ** 2)
+    return cards(path, Nn, np.full(len(P), .00050) * k, rng.random(len(P)))
 
 # ------------------------------------------------------------------ clothing
 def laplace(v, faces, it, lam=.5, fixed=None):
@@ -352,7 +367,7 @@ def rims(faces):
 def garment(name, v, keep, off, smooth, frames, pin_fn, body, rig, mt, thick=.0025, hem=None, sub=1, rib=0, relax=None):
     used, fs, uv = remap(FACES, FUV, keep); g = v[used].copy(); g = laplace(g, fs, smooth)
     if relax is not None: k = relax(g)[:, None]; g = g * (1 - k) + laplace(g, fs, 45) * k      # drape flat over the chest
-    g = smooth_rim(g, fs); g = g + vnormals(g, fs) * off
+    g = smooth_rim(g, fs); g = g + vnormals(g, fs) * (off(g)[:, None] if callable(off) else off)
     if hem is not None: g = hem(g)
     me = subdivided(g, fs, uv, sub); co = z2y(get_co(me)); near = nearest(v[used], co)
     o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o)
@@ -377,7 +392,7 @@ def garment(name, v, keep, off, smooth, frames, pin_fn, body, rig, mt, thick=.00
         if len(lp) > 12 and rib:
             q = P[lp]
             for _ in range(40): q = q * .5 + .25 * (np.roll(q, 1, 0) + np.roll(q, -1, 0))
-            ribs.append((q, lp))
+            c0 = q.mean(0); o_ = q - c0; ax_ = np.linalg.svd(o_, full_matrices=False)[2][2]; o_ -= (o_ @ ax_)[:, None] * ax_; q = q + o_ / (np.linalg.norm(o_, axis=1, keepdims=True) + 1e-9) * (.0030 if q[:, 1].mean() > .8 * P[:, 1].max() else .0022); ribs.append((q, lp))
     # smooth weights so sleeves/shoulders deform without steps
     fl = [list(p.vertices) for p in o.data.polygons]; w = laplace(w, fl, 6)
     if relax is not None: k = smoothstep(.27, .17, np.abs(P[:, 0]))[:, None]; w = w * (1 - k) + laplace(w, fl, 70) * k      # wide falloff at the armpits: no pinched folds when the arms hang
@@ -430,21 +445,21 @@ def build(name, preview=False):
         m2 = subdivided(v[used] + dl[used], fs, uv, 1); dm[mn] = z2y(get_co(m2)) - co; bpy.data.meshes.remove(m2)
     add_morphs(skin, co, dm)
     # --- helper parts that follow the face morphs
-    def part(nm, groups, mt, sub=1, bone="head"):
-        kp = np.isin(FGRP, groups); u, f, t = remap(FACES, FUV, kp); m0 = subdivided(v[u], f, t, sub); c0 = z2y(get_co(m0))
+    def part(nm, groups, mt, sub=1, bone="head", back=0):
+        kp = np.isin(FGRP, groups); u, f, t = remap(FACES, FUV, kp); m0 = subdivided(v[u] - np.array([0, back * .35, back]) * H["k"], f, t, sub); c0 = z2y(get_co(m0))
         for p in m0.polygons: p.use_smooth = True
         o = bpy.data.objects.new(nm, m0); bpy.context.scene.collection.objects.link(o); m0.materials.clear(); m0.materials.append(mt); bind_one(o, rig, bone); dd = {}
         for mn, dl in morph.items():
-            if np.abs(dl[u]).max() > 1e-5: m2 = subdivided(v[u] + dl[u], f, t, sub); dd[mn] = z2y(get_co(m2)) - c0; bpy.data.meshes.remove(m2)
+            if np.abs(dl[u]).max() > 1e-5: m2 = subdivided(v[u] - np.array([0, back * .35, back]) * H["k"] + dl[u], f, t, sub); dd[mn] = z2y(get_co(m2)) - c0; bpy.data.meshes.remove(m2)
         add_morphs(o, c0, dd)
     part("lashes", [f"helper-{s}-eyelashes-{i}" for s in "lr" for i in (1, 2)], mat("lash", (.01, .008, .007)))
-    part("teeth", ["helper-upper-teeth", "helper-lower-teeth"], mat("teeth", (.75, .70, .60), .25)); part("tongue", ["helper-tongue"], mat("tongue", (.45, .12, .11), .3))
+    part("teeth", ["helper-upper-teeth", "helper-lower-teeth"], mat("teeth", (.75, .70, .60), .25)); part("tongue", ["helper-tongue"], mat("tongue", (.45, .12, .11), .3), back=.0055)
     for s, ctr in (("l", H["eL"]), ("r", H["eR"])):
         ev = v[grp_verts(f"helper-{s}-eye")]; r = np.linalg.norm(ev - ctr, axis=1).max() * .985
         bpy.ops.mesh.primitive_uv_sphere_add(segments=40, ring_count=24, radius=r, location=(0, 0, 0)); o = bpy.context.object; o.name = f"eye_{s}"; q = get_co(o.data)
         o.data.vertices.foreach_set("co", (q + y2z(ctr)).astype(np.float32).ravel()); set_attr(o.data, "_local", "FLOAT_VECTOR", z2y(q) / r); o.data.materials.append(mat("eye", (.9, .9, .88), .05)); bpy.ops.object.shade_smooth(); bind_one(o, rig, f"eye_{s}")
     # --- hair + brows
-    hv, hf, hu, hr = make_hair(v, H, bv, c["hair"], c["hair_len"]); o = new_mesh("hair", hv, hf, hu); set_attr(o.data, "_rnd", "FLOAT", hr); o.data.materials.append(mat("hair", (.015, .011, .009))); bind_one(o, rig, "head")
+    hv, hf, hu, hr = make_hair(v, H, bv, c["hair"], c["hair_len"], c.get("loose")); o = new_mesh("hair", hv, hf, hu); set_attr(o.data, "_rnd", "FLOAT", hr); o.data.materials.append(mat("hair", (.015, .011, .009))); bind_one(o, rig, "head")
     hv, hf, hu, hr = make_brows(v, H, bv, c["gender"]); o = new_mesh("brows", hv, hf, hu); set_attr(o.data, "_rnd", "FLOAT", hr); o.data.materials.append(mat("hair", (.015, .011, .009))); bind_one(o, rig, "head")
     nb = nearest(v[:13380], hv); add_morphs(o, hv, {mn: dl[nb] for mn, dl in morph.items() if mn.startswith(("brow", "blink", "wide", "snarl"))})
     # --- clothes
@@ -464,12 +479,12 @@ def build(name, preview=False):
     pinf = lambda co: smoothstep(neckY - .045 * K, neckY - .01 * K, co[:, 1]) * smoothstep(.13 * K, .09 * K, np.abs(co[:, 0]))
     def hem(g):
         t = smoothstep(waist + .16 * K, waist - .05 * K, g[:, 1]) * (np.abs(g[:, 0]) < .24 * K); g = g.copy(); g[:, [0, 2]] *= (1 + .10 * t)[:, None]; return g
-    garment("top", v, top, .012 * K, 5, 26, pinf, col, rig, mat("cloth_top", (.05, .16, .20), .85), hem=hem, rib=.0042 * K, relax=(lambda g: smoothstep(neckY - .40 * K, neckY - .30 * K, g[:, 1]) * smoothstep(neckY - .05 * K, neckY - .11 * K, g[:, 1]) * smoothstep(.19 * K, .13 * K, np.abs(g[:, 0])) * smoothstep(-.01, .03, g[:, 2])) if c['gender'] > .5 else None)
+    garment("top", v, top, .012 * K, 5, 26, pinf, col, rig, mat("cloth_top", (.05, .16, .20), .85), hem=hem, rib=.0056 * K, relax=(lambda g: smoothstep(neckY - .46 * K, neckY - .34 * K, g[:, 1]) * smoothstep(neckY - .05 * K, neckY - .11 * K, g[:, 1]) * smoothstep(.215 * K, .165 * K, np.abs(g[:, 0])) * smoothstep(-.01, .03, g[:, 2]) * (1 if c['gender'] > .5 else .7)))
     legs = isbody & (fcent[:, 1] < waist + .015 * K) & (fcent[:, 1] > .085 * K) & (handw < .1) & (uparm < .1)
     garment("pants", v, legs, .009 * K, 6, 20, lambda co: smoothstep(waist - .05 * K, waist - .01 * K, co[:, 1]), col, rig, mat("cloth_pants", (.09, .09, .10), .9), rib=.0035 * K)
     if c["top"] == "coat":
         cv = top & ~((fcent[:, 2] > .02) & (ax < .012 * K + np.clip((fcent[:, 1] - (neckY - .30 * K)) * .23, 0, .06 * K)))
-        garment("coat", v, cv, .026 * K, 7, 0, None, col, rig, mat("cloth_coat", (.75, .77, .78), .8), thick=.004, hem=hem, rib=.005 * K)
+        garment("coat", v, cv, lambda g: K * (.0185 + .0085 * smoothstep(neckY - .16 * K, neckY - .34 * K, g[:, 1])), 7, 0, None, col, rig, mat("cloth_coat", (.75, .77, .78), .8), thick=.004, hem=hem, rib=.005 * K)
         accessories(v, H, rig, neckY, K, bv)
     bpy.data.objects.remove(col)
     bpy.ops.object.select_all(action="SELECT"); fn = f"{OUT}/{name}.glb"
