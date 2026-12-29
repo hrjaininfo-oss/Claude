@@ -1,3 +1,7 @@
+// Read on the server only. Vercel supplies its own production domain, so a first deploy needs no setup.
+const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+const origin = process.env.NEXT_PUBLIC_SITE_URL || (vercel ? `https://${vercel}` : "http://localhost:3000");
+
 /**
  * Single source of truth for brand and business details.
  * Everything marked PLACEHOLDER must be replaced before launch.
@@ -7,7 +11,7 @@ export const site = {
   tagline: "Wear your own elegance.",
   description:
     "AUREVA is a contemporary fashion house. Sculptural tailoring, fluid silk and quiet knitwear, designed to outlast the season.",
-  url: (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, ""),
+  url: origin.replace(/\/$/, ""),
   locale: "en_IN",
   currency: "INR",
   // PLACEHOLDER: brand inbox

@@ -18,7 +18,7 @@ The database creates itself on first use (`.data/aureva.db`). Checkout works up 
 
 | What | Where |
 | --- | --- |
-| Site address | `NEXT_PUBLIC_SITE_URL` (set it before `npm run build`) |
+| Site address | `NEXT_PUBLIC_SITE_URL`, set before building. On Vercel it defaults to the project's own domain |
 | Email, legal entity, social links, delivery rates, return window | `src/lib/site.ts` |
 | Products, prices, materials, sizes | `src/lib/products.ts` |
 | Size guide measurements | `src/components/product/SizeGuideSheet.tsx` |
