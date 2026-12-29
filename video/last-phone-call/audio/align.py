@@ -20,7 +20,7 @@ def cer(a, b):
     return d[-1] / max(len(a), 1)
 def calm(y, sr, txt, who):
     """ease hurried lines to an unhurried pace (pitch and formants kept): easier to follow on a phone speaker"""
-    import subprocess; cps = len(txt.replace(" ", "")) / (len(y) / sr); goal = 9.2 if who == "narrator" else 9.8; t = max(.86, goal / cps)
+    import subprocess; cps = len(txt.replace(" ", "")) / (len(y) / sr); goal = 9.2 if who == "narrator" else 9.8; goal = min(goal, 7.5) if len(y) / sr < 1.2 else goal; t = max(.80 if len(y) / sr < 1.2 else .86, goal / cps)
     if t > .985: return y
     q = subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "f32le", "-ar", str(sr), "-ac", "1", "-i", "-", "-af", f"rubberband=tempo={t:.4f}:formant=preserved:pitchq=quality:transients=smooth", "-f", "f32le", "-"], input=y.astype(np.float32).tobytes(), capture_output=True, check=True).stdout; return np.frombuffer(q, np.float32).copy()
 def logits(w):
