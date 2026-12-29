@@ -93,6 +93,9 @@ export function eye(iris = [.095, .040, .016]) {
 }
 export const lash = () => { const m = std({ color: 0x050403, roughness: .7, side: T.DoubleSide }); return patch(m, 'lash', { spec: .1, vpars: 'attribute vec2 huv;varying vec2 vHU;', vert: 'vHU=huv;', fpars: 'varying vec2 vHU;', frag: '{float x=vHU.x*15.+.5*sin(vHU.x*31.)+vHU.y*.5;float id=floor(x);float ln=.55+.45*h11(id+40.);float f=abs(fract(x)-.5)*2.;float a=smoothstep(.42*(1.15-vHU.y/ln),.10*(1.-vHU.y/ln),f)*step(vHU.y,ln);a=max(a,smoothstep(.10,.0,vHU.y)*.8);if(a<h21(gl_FragCoord.xy+uSeed*9.1))discard;}' }); };
 export const mouthMat = (c, r) => patch(std({ color: new T.Color(...c), roughness: r }), 'mouth', { spec: .5, amb: 'irradiance*=.45;', out: 'outgoingLight*=.28;' });
+/** teeth: warm enamel, a dark seam between neighbours, gums at the root; aT = (angle round the arch, height above the biting edge, lower jaw) */
+export const teethMat = () => patch(std({ color: new T.Color(.64, .53, .38), roughness: .24 }), 'teeth', { spec: .45, vpars: 'attribute vec3 aT;varying vec3 vT;', vert: 'vT=aT;', fpars: 'varying vec3 vT;',
+  frag: '{float k=vT.x/.158,d=abs(fract(k+.5)-.5),sc=smoothstep(.02,.16,d);vec3 c=diffuseColor.rgb*mix(.30,1.,sc)*(.86+.28*h11(floor(k)+vT.z*31.));float gum=smoothstep(.0075,.0098,vT.y+.0022*(1.-sc));c=mix(c,vec3(.26,.075,.062),gum);c*=1.-.35*smoothstep(.25,.75,abs(vT.x));diffuseColor.rgb=c*mix(1.,.72,vT.z);}', amb: 'irradiance*=.35;', out: 'outgoingLight*=vec3(.36,.31,.27);' });
 export function cloth(texName, tint, rep = 9, rough = 1, vary = 1) {
   const m = surface(texName, tint, { rep, rough, ns: .9 }); return patch(m, 'cloth', { spec: .25, out: '{float f=pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.);outgoingLight+=diffuseColor.rgb*f*(reflectedLight.indirectDiffuse+reflectedLight.directDiffuse)*4.;}', rough: vary > .5 ? 'diffuseColor.rgb*=.82+.36*fbm(vOP*vec3(11.,7.,11.));' : 'diffuseColor.rgb=mix(diffuseColor.rgb,diffuse,.8);', def: { v: vary } });
 }
