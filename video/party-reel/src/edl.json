@@ -1,0 +1,42 @@
+{
+  "fps": 30,
+  "width": 1080,
+  "height": 1920,
+  "drop": 9.2,
+  "beat": 0.46208,
+  "endBeat": 60.4,
+  "handle": 0.4,
+  "shots": [
+    {"id":"food1",  "src":"IMG_8505","in":1.45, "from":-20,"to":-14,"t":"none", "look":"garden"},
+    {"id":"food2",  "src":"IMG_8505","in":6.95, "from":-14,"to":-10,"t":"whipL","look":"garden"},
+    {"id":"wave",   "src":"IMG_8509","in":0.35, "from":-10,"to":-6, "t":"whipL","look":"room"},
+    {"id":"fists",  "src":"IMG_8509","in":7.3,  "from":-6, "to":-2, "t":"fade", "look":"room"},
+    {"id":"rush",   "src":"IMG_8509","in":19.5, "from":-2, "to":0,  "t":"zoom", "look":"room","speed":3},
+
+    {"id":"drop",   "src":"Reel_2",  "in":11.0, "from":0,  "to":4,  "t":"flash","look":"reel"},
+    {"id":"crowd1", "src":"IMG_8520","in":11.05,"from":4,  "to":6,  "t":"cut",  "look":"dance"},
+    {"id":"jacket", "src":"IMG_8511","in":0.3,  "from":6,  "to":8,  "t":"cut",  "look":"dance"},
+    {"id":"singers","src":"IMG_8514","in":1.4,  "from":8,  "to":12, "t":"whipR","look":"dance","pan":[330,440]},
+    {"id":"white",  "src":"IMG_8520","in":16.05,"from":12, "to":14, "t":"cut",  "look":"dance"},
+    {"id":"green",  "src":"Reel_2",  "in":6.6,  "from":14, "to":16, "t":"cut",  "look":"reel"},
+    {"id":"twirl",  "src":"IMG_8521","in":0.2,  "from":16, "to":20, "t":"whipL","look":"room"},
+    {"id":"circle", "src":"IMG_8511","in":1.75, "from":20, "to":22, "t":"zoom", "look":"dance"},
+    {"id":"blue",   "src":"Reel_2",  "in":8.3,  "from":22, "to":24, "t":"cut",  "look":"reel"},
+
+    {"id":"stripes","src":"IMG_8509","in":14.75,"from":24, "to":28, "t":"whipR","look":"room"},
+    {"id":"hoodie", "src":"IMG_8520","in":4.3,  "from":28, "to":30, "t":"cut",  "look":"dance"},
+    {"id":"teal",   "src":"Reel_2",  "in":15.25,"from":30, "to":32, "t":"cut",  "look":"reel"},
+    {"id":"stack1", "src":"IMG_8514","in":6.9,  "from":32, "to":36, "t":"stack","look":"dance","wide":true},
+    {"id":"stack2", "src":"IMG_8514","in":9.2,  "from":32, "to":36, "t":"stack","look":"dance","wide":true},
+    {"id":"stack3", "src":"IMG_8514","in":11.5, "from":32, "to":36, "t":"stack","look":"dance","wide":true},
+    {"id":"purple", "src":"Reel_2",  "in":0.7,  "from":36, "to":38, "t":"zoom", "look":"reel"},
+    {"id":"red",    "src":"Reel_2",  "in":13.2, "from":38, "to":40, "t":"cut",  "look":"reel"},
+    {"id":"pink",   "src":"IMG_8520","in":17.9, "from":40, "to":42, "t":"cut",  "look":"dance"},
+    {"id":"magenta","src":"IMG_8514","in":0.45, "from":42, "to":44, "t":"cut",  "look":"dance","pan":[300,300]},
+    {"id":"point",  "src":"IMG_8509","in":12.4, "from":44, "to":48, "t":"fade", "look":"room","speed":0.55},
+
+    {"id":"hero",   "src":"IMG_8514","in":3.3,  "from":48, "to":52, "t":"flash","look":"dance","pan":[430,450]},
+    {"id":"fire",   "src":"Reel_2",  "in":4.9,  "from":52, "to":54, "t":"cut",  "look":"reel"},
+    {"id":"end",    "src":"IMG_8514","in":20.3, "from":54, "to":60.4,"t":"fade","look":"dance","pan":[380,520]}
+  ]
+}

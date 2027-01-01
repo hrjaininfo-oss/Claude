@@ -1,0 +1,8 @@
+# Footage shows private individuals: keep it and every render out of git.
+node_modules/
+footage/
+public/clips/
+public/mix.wav
+public/fonts/
+work/
+out/
